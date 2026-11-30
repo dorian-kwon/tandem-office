@@ -21,7 +21,13 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { OcrEngine, PdfiumModule } from '../../../../../packages/pdf2docx/src'
+import {
+  convertPdfToDocx,
+  convertPdfToPptx,
+  convertPdfToXlsx,
+  type OcrEngine,
+  type PdfiumModule,
+} from '../../../../../packages/pdf2docx/src'
 import { withPdfDocument } from '../../../../../packages/pdf2docx/src/extract/pdfium'
 import { renderPageByIndexPng } from '../../../../../packages/pdf2docx/src/extract'
 import { findBlankPages } from '../../../../pdf/src/main/blank-pages'
@@ -67,6 +73,7 @@ import * as plugins from './plugins'
 import { NotAvailableError } from './plugins'
 import type { StructuredTextFormatter, TranslatedPdfWriter } from './plugins'
 import type {
+  ConvertDocJobValue,
   EpubJobValue,
   FingerprintsJobValue,
   ImagesJobValue,
@@ -506,6 +513,31 @@ export async function runStructureJob(
         job.source.password,
       )
       return { docHash, fingerprints } satisfies FingerprintsJobValue
+    }
+    case 'convertDoc': {
+      const pdfium = await deps.pdfium()
+      const ocr = deps.ocr()
+      const options = {
+        pdfium,
+        ...(ocr ? { ocr } : {}),
+        ...(job.source.password !== undefined ? { password: job.source.password } : {}),
+        onProgress,
+      }
+      const res =
+        job.format === 'docx'
+          ? await convertPdfToDocx(bytes, options)
+          : job.format === 'pptx'
+            ? await convertPdfToPptx(bytes, options)
+            : await convertPdfToXlsx(bytes, options)
+      const output = 'docx' in res ? res.docx : 'pptx' in res ? res.pptx : res.xlsx
+      await atomicWriteFile(job.outPath, output)
+      return {
+        outPath: job.outPath,
+        pages: res.pages,
+        warnings: res.warnings,
+        pageResults: res.pageResults,
+        scannedDocument: res.scannedDocument,
+      } satisfies ConvertDocJobValue
     }
     case 'pageCount': {
       const m = await deps.pdfium()

@@ -959,11 +959,16 @@ function generateRunXml(r: TextRun): string {
   // Color purely inherited (rPr has no solidFill) → don't write; the inheritance chain still resolves in PowerPoint.
   // A non-plain-srgb original (schemeClr/prstClr/srgbClr+mods) restores its captured node verbatim
   // so theme linkage and modifiers survive the rebuild; only a truly changed color bakes an srgbClr.
-  const color = r.colorNodeXml
-    ? `<a:solidFill>${r.colorNodeXml}</a:solidFill>`
-    : r.color && !r.colorInherited
-      ? `<a:solidFill><a:srgbClr val="${hex6(r.color)}"/></a:solidFill>`
-      : ''
+  // The parsed gradient's display color is marked inherited. An explicit solid
+  // recolor clears that marker and must replace the original gradient.
+  const gradient = r.gradient && (r.colorInherited || !r.color) ? r.gradient : undefined
+  const color = gradient
+    ? `<a:gradFill>${gsLstXml(gradient.stops)}<a:lin ang="${Math.round(gradient.angle ?? 0)}" scaled="${gradient.scaled ? 1 : 0}"/></a:gradFill>`
+    : r.colorNodeXml
+      ? `<a:solidFill>${r.colorNodeXml}</a:solidFill>`
+      : r.color && !r.colorInherited
+        ? `<a:solidFill><a:srgbClr val="${hex6(r.color)}"/></a:solidFill>`
+        : ''
   // Text highlight (CT_TextCharacterProperties order: after the fill group, before the font slots)
   const highlight = r.highlight
     ? `<a:highlight><a:srgbClr val="${hex6(r.highlight)}"/></a:highlight>`

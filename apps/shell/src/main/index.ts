@@ -332,10 +332,8 @@ import {
 } from '../../../pdf/src/main/pdf-main'
 import { PDF_CHANNELS } from '../../../pdf/src/shared/ipc'
 import { pdfExportNotice } from './pdf-export-notice'
-import { convertPdfFileToDocxLocalWithPrompt, PdfLoadError } from './pdf2docx-local'
+import { convertPdfFileViaJobWithPrompt, PdfLoadError } from './pdf2docx-local'
 import { insertIntoNoteTab, openNoteTab, type NoteTabHost } from './pdf-note-tabs'
-import { convertPdfFileToPptxLocalWithPrompt } from './pdf2pptx-local'
-import { convertPdfFileToXlsxLocalWithPrompt } from './pdf2xlsx-local'
 import { closePdfPasswordDialog, promptPdfPassword } from './pdf-password-dialog'
 import { createDocumentPasswordPrompt } from './document-password-prompt'
 import {
@@ -8897,8 +8895,9 @@ let exportingPdfDocx = false
 
 /**
  * Export as Word for pdf tabs, fully local (pdf2docx P4): flush pending
- * edits, pick the destination, convert in-process via PDFium wasm, write the
- * file and open it in a Docs tab. No login, no credits.
+ * edits, pick the destination, convert in the pdf-structure utilityProcess so
+ * PDFium and the sync OCR helper never stall the shell main process, and open
+ * the file in a Docs tab. No login, no credits.
  */
 async function exportPdfAsDocxLocal(): Promise<void> {
   const tab = activePdfTarget()
@@ -8930,10 +8929,14 @@ async function exportPdfAsDocxLocal(): Promise<void> {
     }
     host.setProgressBar(2)
     // encrypted PDFs prompt for the password (P23), looping on wrong entries;
-    // null result = user cancelled the prompt → abort silently
+    // null result = user cancelled the prompt or tab closed → abort silently
     const pdfPath = tab.filePath
-    const result = await convertPdfFileToDocxLocalWithPrompt(
+    const result = await convertPdfFileViaJobWithPrompt(
+      (job, onProgress) =>
+        runWindowJob(tab.webContents, `pdf-export-docx-${randomUUID()}`, job, onProgress),
+      'docx',
       pdfPath,
+      picked.filePath,
       (retry) =>
         promptPdfPassword(host, {
           fileName: basename(pdfPath),
@@ -8960,7 +8963,6 @@ async function exportPdfAsDocxLocal(): Promise<void> {
       },
     )
     if (result === null) return
-    await atomicWriteFile(picked.filePath, result.docx)
 
     const notice = pdfExportNotice('docx', result.pageResults, currentLang(), tm)
     if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
@@ -8999,10 +9001,10 @@ async function exportPdfAsDocxLocal(): Promise<void> {
 
 /**
  * Export as PowerPoint for pdf tabs, fully local (pdf2pptx P25): flush
- * pending edits, pick the destination, convert in-process via PDFium wasm,
- * write the file and open it in a Slides tab. No login, no credits. Shares
- * the in-flight guard with the Word exports so pdfium never runs two
- * conversions at once.
+ * pending edits, pick the destination, convert in the pdf-structure
+ * utilityProcess so PDFium never stalls the shell main process, and open the
+ * file in a Slides tab. No login, no credits. Shares the in-flight guard with
+ * the Word exports so only one office export runs at a time.
  */
 async function exportPdfAsPptxLocal(): Promise<void> {
   const tab = activePdfTarget()
@@ -9033,10 +9035,14 @@ async function exportPdfAsPptxLocal(): Promise<void> {
     }
     host.setProgressBar(2)
     // encrypted PDFs prompt for the password (P23), looping on wrong entries;
-    // null result = user cancelled the prompt → abort silently
+    // null result = user cancelled the prompt or tab closed → abort silently
     const pdfPath = tab.filePath
-    const result = await convertPdfFileToPptxLocalWithPrompt(
+    const result = await convertPdfFileViaJobWithPrompt(
+      (job, onProgress) =>
+        runWindowJob(tab.webContents, `pdf-export-pptx-${randomUUID()}`, job, onProgress),
+      'pptx',
       pdfPath,
+      picked.filePath,
       (retry) =>
         promptPdfPassword(host, {
           fileName: basename(pdfPath),
@@ -9063,7 +9069,6 @@ async function exportPdfAsPptxLocal(): Promise<void> {
       },
     )
     if (result === null) return
-    await atomicWriteFile(picked.filePath, result.pptx)
 
     const notice = pdfExportNotice('pptx', result.pageResults, currentLang(), tm)
     if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
@@ -9096,10 +9101,10 @@ async function exportPdfAsPptxLocal(): Promise<void> {
 
 /**
  * Export as Excel for pdf tabs, fully local (pdf2xlsx P26): flush pending
- * edits, pick the destination, convert in-process via PDFium wasm, write the
- * file and open it in a Sheets tab. No login, no credits. Shares the
- * in-flight guard with the Word/PowerPoint exports so pdfium never runs two
- * conversions at once.
+ * edits, pick the destination, convert in the pdf-structure utilityProcess so
+ * PDFium never stalls the shell main process, and open the file in a Sheets
+ * tab. No login, no credits. Shares the in-flight guard with the
+ * Word/PowerPoint exports so only one office export runs at a time.
  */
 async function exportPdfAsXlsxLocal(): Promise<void> {
   const tab = activePdfTarget()
@@ -9130,10 +9135,14 @@ async function exportPdfAsXlsxLocal(): Promise<void> {
     }
     host.setProgressBar(2)
     // encrypted PDFs prompt for the password (P23), looping on wrong entries;
-    // null result = user cancelled the prompt → abort silently
+    // null result = user cancelled the prompt or tab closed → abort silently
     const pdfPath = tab.filePath
-    const result = await convertPdfFileToXlsxLocalWithPrompt(
+    const result = await convertPdfFileViaJobWithPrompt(
+      (job, onProgress) =>
+        runWindowJob(tab.webContents, `pdf-export-xlsx-${randomUUID()}`, job, onProgress),
+      'xlsx',
       pdfPath,
+      picked.filePath,
       (retry) =>
         promptPdfPassword(host, {
           fileName: basename(pdfPath),
@@ -9160,7 +9169,6 @@ async function exportPdfAsXlsxLocal(): Promise<void> {
       },
     )
     if (result === null) return
-    await atomicWriteFile(picked.filePath, result.xlsx)
 
     const notice = pdfExportNotice('xlsx', result.pageResults, currentLang(), tm)
     if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })

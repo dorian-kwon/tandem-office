@@ -77,7 +77,7 @@ PDF 보기·주석·편집 에디터다. 화면은 PDF.js로 그리고, 저장�
 - AI 편집은 연산 목록으로 한다. 연산의 한 줄 설명은 `src/shared/op-docs.ts`가 유일한 원천이고 테스트가 등록된 연산과 정확히 일치하는지 확인한다. 연산을 추가하면 이 표에 넣는다. 좌표는 PDF 사용자 공간의 포인트(y가 위쪽)이고 쪽 번호는 원본의 0부터 시작하는 번호다.
 - 패널은 다른 에디터와 같은 부품으로 조립한다. 연결이 없으면 `AiConnectPrompt`, 구독 첫 사용이면 `AiFirstConnectionNotice`(Codex 진단 기록 문장 `codexKeepsHistory`와 페이지 그림·문서 전체 글 문장 `sendsWholeDocument`를 켠 채로), 문장은 `aiRunErrorText`다. 대기열의 메시지는 `admitQueued`를 지나고, 연결이 없으면 대기열을 멈춘다.
 - PDF.js의 CMap·표준 글꼴·wasm은 `electron.vite.config.ts`가 렌더러 출력에 복사한다. 임베드되지 않은 한중일 글꼴의 문서가 이것으로 그려진다. 복사 경로는 POSIX 구분자여야 한다(Windows에서 `join`은 깨진다).
-- OCR은 플랫폼 도우미 실행 파일을 쓴다(Windows는 `Windows.Media.Ocr`). 도우미가 없는 빌드에서는 엔진이 없는 것으로 풀리고 뷰어는 OCR 없이 동작한다.
+- OCR은 플랫폼 도우미 실행 파일을 쓴다(Windows는 `Windows.Media.Ocr`). 도우미가 없는 빌드에서는 엔진이 없는 것으로 풀리고 뷰어는 OCR 없이 동작한다. 메인 프로세스의 페이지 OCR(`src/main/ocr.ts`)은 `spawnSync`로 도우미를 부르면 앱 전체 입력과 스크롤이 멈추므로 비동기 `spawn`과 단일 동시성 대기열로 실행하고, 띄운 직후 우선순위를 `PRIORITY_BELOW_NORMAL`로 낮추며, `will-quit`·`exit`에서 살아 있는 도우미를 끝낸다. 자동 OCR(`src/renderer/ocr-layer.tsx`)은 사용자가 보고 있는 쪽을 우선해 스캔 문서 전체를 백그라운드에서 한 쪽씩 인식한다. 사용자는 진행 알림에서 취소할 수 있다.
 - 다음 넷은 원본에서 받은 기능이다(2026-10-28 받아오기). 원본 동작을 그대로 두고, 고칠 때는 원본의 다음 변경과 부딪히지 않게 좁게 고친다.
   - **OCR 글자 층 저장**(`ocr-bake.ts`): 자동 인식한 쪽은 저장할 때 줄마다 보이지 않는 글자(render mode 3)를 쓴다. 이 대기 중인 굽기는 저장 안 됨 표시에 넣지 않지만(읽기만 한 스캔은 깨끗하게 남는다), 저장을 누르면 쓰인다. 저장 뒤 다시 읽으면 글자 층이 있어 자동 인식이 다시 돌지 않는다. `App.tsx`의 `ocrBakeInserts` 메모는 `pageGeomRef` 선언 아래에 있어야 한다. 원본은 위에 두어, 스캔 PDF의 첫 쪽 인식이 끝나는 순간 렌더가 터져 창이 하얘졌다(0.12.9 신고). 원본을 받아올 때 이 자리를 되돌리지 않는다. `tests/render-order.test.ts`가 렌더 중에 도는 `useMemo`·`useState` 초기화가 아래에 선언된 값을 읽는지 잡는다.
   - **책갈피 편집**(`OutlinePanel.tsx`, `save-pdf.ts`의 `applyOutline`): 고친 저장만 `/Outlines`를 다시 쓰고, 고치지 않은 저장은 바이트 그대로다. 고친 책갈피는 `editsPayload`로 자동 저장과 복구 사본에도 실린다.

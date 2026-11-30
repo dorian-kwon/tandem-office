@@ -246,6 +246,7 @@ import {
 import { copyImageDisplaySize, validCopyImageDataUrl } from './copy-image-guard'
 import { printJobOptions, printScaleOption, validPrintGeometry } from './print-args'
 import { addPdfInternalLinks } from './pdf-links'
+import { printDocsPdf } from './pdf-bold'
 import {
   assignStarredGroup,
   dropStarredItems,
@@ -5714,6 +5715,7 @@ export function registerDocsIpc(): void {
       outPath?: string,
       scale?: number,
       links?: unknown,
+      boldMarks?: unknown,
     ) => {
       // Renderer-supplied page geometry reaches Chromium printToPDF verbatim:
       // reject non-finite/out-of-range sizes (0.1in..50in) and scales (0.1..5),
@@ -5738,16 +5740,20 @@ export function registerDocsIpc(): void {
         allowPdfWrite(event.sender.id, filePath)
       }
       try {
-        const printed = await event.sender.printToPDF({
-          printBackground: true,
-          // custom pageSize is in inches; the docx page padding provides the margins
-          pageSize: {
-            width: pageWidthTwips / TWIPS_PER_INCH,
-            height: pageHeightTwips / TWIPS_PER_INCH,
+        const printed = await printDocsPdf(
+          event.sender,
+          {
+            printBackground: true,
+            // custom pageSize is in inches; the docx page padding provides the margins
+            pageSize: {
+              width: pageWidthTwips / TWIPS_PER_INCH,
+              height: pageHeightTwips / TWIPS_PER_INCH,
+            },
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            ...pdfScale(scale),
           },
-          margins: { top: 0, bottom: 0, left: 0, right: 0 },
-          ...pdfScale(scale),
-        })
+          boldMarks,
+        )
         const data = await withInternalLinks(printed, links)
         await atomicWriteFile(filePath, data)
         if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
@@ -5901,22 +5907,32 @@ export function registerDocsIpc(): void {
   // mixed paper-size export: the renderer prints group by group per size (other pages hidden via CSS); this produces one group's bytes
   ipcMain.handle(
     'docs:print-pdf-buffer',
-    async (event, pageWidthTwips: number, pageHeightTwips: number, scale?: number) => {
+    async (
+      event,
+      pageWidthTwips: number,
+      pageHeightTwips: number,
+      scale?: number,
+      boldMarks?: unknown,
+    ) => {
       // Renderer-supplied page geometry reaches Chromium printToPDF verbatim:
       // reject non-finite/out-of-range sizes (0.5in..50in) and scales (0.1..5).
       if (!validPrintGeometry(pageWidthTwips, pageHeightTwips, scale)) {
         return { ok: false, error: 'invalid page size or scale' }
       }
       try {
-        const data = await event.sender.printToPDF({
-          printBackground: true,
-          pageSize: {
-            width: pageWidthTwips / TWIPS_PER_INCH,
-            height: pageHeightTwips / TWIPS_PER_INCH,
+        const data = await printDocsPdf(
+          event.sender,
+          {
+            printBackground: true,
+            pageSize: {
+              width: pageWidthTwips / TWIPS_PER_INCH,
+              height: pageHeightTwips / TWIPS_PER_INCH,
+            },
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            ...pdfScale(scale),
           },
-          margins: { top: 0, bottom: 0, left: 0, right: 0 },
-          ...pdfScale(scale),
-        })
+          boldMarks,
+        )
         return { ok: true, base64: data.toString('base64') }
       } catch (err) {
         return { ok: false, error: String(err) }

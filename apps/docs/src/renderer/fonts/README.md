@@ -101,6 +101,11 @@ counterpart line factors live in `lineHeightFactor()` of `line-metrics.ts`.
 The Sans/Che source copyright (Adobe 2014–2021 and Google LLC), Serif source
 copyright (Adobe 2017–2024), and full OFL 1.1 text are in `LICENSE-OFL.txt`.
 
+`GenOfficeBalancedSpace.woff2` contains one blank U+0020 glyph with a half-em
+advance. It comes from upstream snapshot `4b55db9ed`, generated there by
+`tools/build-balanced-space-font.py`. Grid paragraphs use the same glyph with
+the paragraph strut's ascent and descent.
+
 ### GenOffice Gothic KR
 
 | Font                               | Role                                            |

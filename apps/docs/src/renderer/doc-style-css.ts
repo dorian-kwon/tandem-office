@@ -25,6 +25,7 @@ import {
   cssLeadTop,
   cssLineHeight,
   fontBoxCss,
+  hangulSpaceWideningFor,
   WORD_AUTO_SPACING_PT,
   isBundledFont,
   isCjkFontName,
@@ -37,6 +38,7 @@ import {
   wordKerns,
 } from './line-metrics'
 import { sectionGridPitchPt } from './pagination'
+import balancedSpaceFontUrl from './fonts/GenOfficeBalancedSpace.woff2?url'
 import { DARK_PAPER_HEX, DK_SIDE, darkPageBorderCss, darkPageColor } from './editor/dark-page'
 import { fillInk } from './editor/shading-ink'
 import { textOutlineDecl } from './editor/text-outline'
@@ -282,6 +284,15 @@ export function docBodyFont(parsed: ParsedDocFull): string | undefined {
   return normal?.fontAscii ?? parsed.docDefaults?.asciiFont ?? normal?.font
 }
 
+export function docBodyEastAsiaFont(parsed: ParsedDocFull): string | undefined {
+  const normal = defaultParaDisplay(parsed)
+  return (
+    normal?.eastAsiaFont ??
+    (normal?.font !== normal?.fontAscii ? normal?.font : undefined) ??
+    parsed.docDefaults?.eastAsiaFont
+  )
+}
+
 /** the Hyperlink character style: Word's id, or a localized id under the English name */
 function isHyperlinkStyle(info: StyleInfo): boolean {
   return info.styleId === 'Hyperlink' || /^hyperlink$/i.test(info.name)
@@ -411,6 +422,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
   const typedGrid = readSections(parsed).some((s) => sectionGridPitchPt(s) != null)
   // set when the typed-grid strut alias (@font-face below) could be emitted
   let gridStrut = false
+  let gridSpace = false
   let eaStrut = false
   const gridBlocks = `.doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li, .doc-textbox-para):not(.doc-lh-fixed)`
   const gridSpanSnap = `line-height:var(--doc-line-max)`
@@ -509,10 +521,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     decls.push(`--doc-line-factor-kr:${krLineFactor(normalEaKr ?? dd?.eastAsiaFont)}`)
     // dual-slot baseline: Latin families first, then the East Asian chain
     const baseAscii = normal?.fontAscii ?? dd?.asciiFont
-    const baseEa =
-      normal?.eastAsiaFont ??
-      (normal?.font !== normal?.fontAscii ? normal?.font : undefined) ??
-      dd?.eastAsiaFont
+    const baseEa = docBodyEastAsiaFont(parsed)
     const baseFamily =
       baseAscii && baseEa && baseAscii !== baseEa
         ? cssDualFontFamily(baseAscii, baseEa)
@@ -557,12 +566,22 @@ export function docStyleCss(parsed: ParsedDocFull): string {
       const blankSrc = metrics ? blankFontFaceSrc() : null
       if (metrics && blankSrc) {
         gridStrut = true
-        eaStrut = !!aliasFace || standIn
+        eaStrut = typedGrid || !!aliasFace || standIn
+        const metricsCss =
+          `ascent-override:${metrics.ascentPct}%; descent-override:${metrics.descentPct}%; ` +
+          'line-gap-override:0%'
         rules.push(
-          `@font-face { font-family:'GenOffice Grid Strut'; src:${blankSrc}; ` +
-            `ascent-override:${metrics.ascentPct}%; descent-override:${metrics.descentPct}%; ` +
-            `line-gap-override:0% }`,
+          `@font-face { font-family:'GenOffice Grid Strut'; src:${blankSrc}; ${metricsCss} }`,
         )
+        if (hangulSpaceWideningFor(parsed, baseEa)) {
+          gridSpace = true
+          // Chromium unions inline boxes around the baseline. The space needs
+          // the same ascent and descent as the grid strut, even at the same line-height.
+          rules.push(
+            `@font-face { font-family:'GenOffice Grid Balanced Space'; ` +
+              `src:url('${balancedSpaceFontUrl}') format('woff2'); ${metricsCss}; unicode-range:U+0020 }`,
+          )
+        }
         decls.push(`--doc-grid-strut-tail:${baseFamily}`)
       }
     }
@@ -1130,10 +1149,16 @@ export function docStyleCss(parsed: ParsedDocFull): string {
   }
   if (gridStrut) {
     // after every [data-style] family rule so the strut face wins the cascade;
-    // the tail keeps each context's own inherited chain rendering the glyphs
+    // the tail keeps each context's own inherited chain rendering the glyphs.
+    const strutSel = eaStrut ? '.doc-grid-strut,.doc-ea-strut' : '.doc-grid-strut'
     rules.push(
-      `.doc-page :is(${eaStrut ? '.doc-grid-strut,.doc-ea-strut' : '.doc-grid-strut'}) { font-family:'GenOffice Grid Strut',var(--doc-grid-strut-tail,serif) }`,
+      `.doc-page :is(${strutSel}) { font-family:'GenOffice Grid Strut',var(--doc-grid-strut-tail,serif) }`,
     )
+    if (gridSpace) {
+      rules.push(
+        `.doc-page :is(${strutSel}) .doc-hangul-space { font-family:'GenOffice Grid Balanced Space' }`,
+      )
+    }
   }
   if (darkRules.length > 0) rules.push(`@media screen {\n${darkRules.join('\n')}\n}`)
   return rules.join('\n')

@@ -227,15 +227,88 @@ describe('selectionQuadsByPage', () => {
     expect(result!.get(0)).toEqual([[10, 180, 50, 180, 10, 170, 50, 170]])
   })
 
-  it('drops rects that fully contain other rects and dedupes identical boxes', () => {
-    const { scrollEl } = setupPage()
-    mockSelection(scrollEl, [
-      domRect(5, 15, 60, 40), // big box containing the two below -> dropped
-      domRect(10, 20, 50, 30),
-      domRect(10, 20, 50, 30), // duplicate -> deduped
+  function mockTextLayerSelection(pageEl: HTMLElement, boxes: DOMRect[], raw: DOMRect[]) {
+    const layer = document.createElement('div')
+    layer.className = 'textLayer'
+    pageEl.appendChild(layer)
+    const bounds = new Map<Node, DOMRect>()
+    const nodes = boxes.map((box) => {
+      const span = document.createElement('span')
+      const text = document.createTextNode('text')
+      span.appendChild(text)
+      layer.appendChild(span)
+      bounds.set(text, box)
+      return text
+    })
+    const createRange = document.createRange.bind(document)
+    const range = createRange()
+    range.setStart(nodes[0]!, 0)
+    range.setEnd(nodes.at(-1)!, 4)
+    Object.defineProperty(range, 'getClientRects', { value: () => raw })
+    vi.spyOn(document, 'createRange').mockImplementation(() => {
+      const part = createRange()
+      Object.defineProperty(part, 'getClientRects', {
+        value: () => [bounds.get(part.startContainer)!],
+      })
+      return part
+    })
+    vi.spyOn(window, 'getSelection').mockReturnValue({
+      isCollapsed: false,
+      rangeCount: 1,
+      getRangeAt: () => range,
+    } as unknown as Selection)
+  }
+
+  it('ignores element boxes and dedupes rectangles from selected text', () => {
+    const { scrollEl, pageEl } = setupPage()
+    const text = domRect(10, 20, 50, 30)
+    mockTextLayerSelection(pageEl, [text, text], [domRect(5, 15, 60, 40), text, text])
+
+    expect(selectionQuadsByPage(scrollEl, [geom(0)], 1)!.get(0)).toEqual([
+      [10, 180, 50, 180, 10, 170, 50, 170],
     ])
-    const result = selectionQuadsByPage(scrollEl, [geom(0)], 1)
-    expect(result!.get(0)).toHaveLength(1)
+  })
+
+  it('retains overlapping sibling text and bridges a justified gap after small punctuation', () => {
+    const { scrollEl, pageEl } = setupPage()
+    // Rounded, translated text-layer measurements from the Korean reproduction.
+    const left = domRect(10, 20, 60, 42)
+    const punctuation = domRect(55, 27, 57, 39)
+    const space = domRect(58, 27, 60, 39)
+    const right = domRect(70, 20, 90, 42)
+    mockTextLayerSelection(
+      pageEl,
+      [left, punctuation, space, right],
+      [left, domRect(55, 29, 57, 38), punctuation, domRect(58, 29, 60, 38), space, right],
+    )
+
+    expect(selectionQuadsByPage(scrollEl, [geom(0)], 1)!.get(0)).toEqual([
+      [10, 180, 90, 180, 10, 158, 90, 158],
+    ])
+  })
+
+  it.each([
+    ['column gutter', 70],
+    ['table cell gap', 54],
+  ])('keeps a %s wider than the text height separate', (_label, rightStart) => {
+    const { scrollEl, pageEl } = setupPage()
+    const left = domRect(10, 20, 30, 36)
+    const right = domRect(rightStart, 20, 90, 36)
+    mockTextLayerSelection(pageEl, [left, right], [left, right])
+
+    expect(selectionQuadsByPage(scrollEl, [geom(0)], 1)!.get(0)).toEqual([
+      [10, 180, 30, 180, 10, 164, 30, 164],
+      [rightStart, 180, 90, 180, rightStart, 164, 90, 164],
+    ])
+  })
+
+  it('bridges a justified word gap on a 180 degree page in PDF coordinates', () => {
+    const { scrollEl } = setupPage()
+    mockSelection(scrollEl, [domRect(10, 20, 30, 36), domRect(42, 20, 80, 36)])
+
+    expect(selectionQuadsByPage(scrollEl, [geom(180)], 1)!.get(0)).toEqual([
+      [20, 36, 90, 36, 20, 20, 90, 20],
+    ])
   })
 
   it('ignores rects whose center falls outside every page', () => {
@@ -368,9 +441,7 @@ describe('selectionQuadsByPage', () => {
     expect(result!.get(0)).toEqual([[0, 180, span - 2, 180, 0, 170, span - 2, 170]])
   })
 
-  it('sweeps abutting spans on one line in linear time', () => {
-    // text-layer spans touch (next.left === prev.right); the sweep must not keep
-    // every earlier span open, or one long line becomes quadratic again
+  it('normalizes a long line of abutting fragments within the time budget', () => {
     const COUNT = 60_000
     const WIDTH = 4
     const rects = Array.from({ length: COUNT }, (_, i) =>
@@ -378,7 +449,7 @@ describe('selectionQuadsByPage', () => {
     )
     const span = COUNT * WIDTH
     const { scrollEl } = setupPage(domRect(0, 0, span, 200))
-    mockSelection(scrollEl, [domRect(0, 20, span, 30), ...rects])
+    mockSelection(scrollEl, rects)
 
     const started = performance.now()
     const result = selectionQuadsByPage(scrollEl, [geom(0, span, 200)], 1)

@@ -23,6 +23,9 @@ describe('hangulSpaceWideningFor', () => {
   it('widens hangul-context spaces only under both compat flags', () => {
     expect(hangulSpaceWideningFor({ balanceDbcsSpacing: true, useFELayout: true })).toBe(true)
     expect(hangulSpaceWideningFor({ balanceDbcsSpacing: true })).toBe(false)
+    expect(hangulSpaceWideningFor({ balanceDbcsSpacing: true }, 'BatangChe')).toBe(true)
+    expect(hangulSpaceWideningFor({ balanceDbcsSpacing: true }, 'Calibri')).toBe(false)
+    expect(hangulSpaceWideningFor({ useFELayout: true }, 'BatangChe')).toBe(false)
     expect(hangulSpaceWideningFor({ useFELayout: true })).toBe(false)
     expect(hangulSpaceWideningFor({})).toBe(false)
   })

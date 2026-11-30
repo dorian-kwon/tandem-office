@@ -2071,27 +2071,18 @@ export function autospaceBoundaries(text: string, mode: AutospaceMode = true): n
 }
 
 // ─── Hangul-context spaces ───────────────────────────────────────────────────
-// Under settings.xml balanceSingleByteDoubleByteWidth AND useFELayout Word
-// lays out a space touching a hangul character at 0.5em of the run size
-// whatever the font's own space advance (corpus probe 2026-09-24: Batang
-// 0.49-0.50, Malgun Gothic and a Times New Roman space inside a Korean run
-// 0.51-0.52), while spaces between Latin letters, digits or punctuation keep
-// the glyph's advance (0.25-0.36em). One hangul neighbour is enough (hangul
-// then Latin or Latin then hangul are wide; hangul, comma, space, Latin is
-// not). Either flag alone leaves every space at the glyph advance of the
-// ascii-slot face (Word probe 2026-09-30: Calibri 0.224, Arial 0.276, Batang
-// 0.330, Malgun 0.349, Gulim 0.330; w:hint, lang and kerning change nothing). The renderer wraps each such space in a .doc-hangul-space span
-// whose only glyph comes from the half-width space face; a space left in its
-// text node stays in the neighbouring hangul face, so nothing is wrapped when
-// the flag is off (an isolated span would fall to the Latin face and its taller
-// box would lift the line).
+// Word gives a space beside a CJK character or another space a half-em
+// advance. With a Latin document EA face, balance also needs useFELayout.
 
 let hangulSpaceWidening = false
-export function hangulSpaceWideningFor(settings: {
-  balanceDbcsSpacing?: boolean
-  useFELayout?: boolean
-}): boolean {
-  return settings.balanceDbcsSpacing === true && settings.useFELayout === true
+export function hangulSpaceWideningFor(
+  settings: { balanceDbcsSpacing?: boolean; useFELayout?: boolean },
+  docEaFace?: string,
+): boolean {
+  return (
+    settings.balanceDbcsSpacing === true &&
+    (settings.useFELayout === true || (!!docEaFace && isCjkFontName(docEaFace)))
+  )
 }
 /** hangulSpaceWideningFor(settings) of the open document */
 export function setHangulSpaceWidening(on: boolean): void {
@@ -2101,10 +2092,7 @@ export function hangulSpaceWideningOn(): boolean {
   return hangulSpaceWidening
 }
 
-/** UTF-16 offsets of the U+0020 in text with a hangul neighbour; prev/next
- *  are the texts adjacent to its ends (empty = no direct neighbour). Word
- *  widens spaces next to kana/Han the same way (probe 2026-10-13), but the
- *  half-width space span lifts Japanese line boxes, so that stays unported. */
+/** UTF-16 offsets of U+0020 beside CJK text or another U+0020, across run boundaries. */
 export function hangulSpaceOffsets(text: string, prev = '', next = ''): number[] {
   const out: number[] = []
   let prevCp = prev ? lastCodePoint(prev) : -1
@@ -2113,7 +2101,7 @@ export function hangulSpaceOffsets(text: string, prev = '', next = ''): number[]
     if (cp === 0x20) {
       const nextCp =
         i + 1 < text.length ? text.codePointAt(i + 1)! : next ? next.codePointAt(0)! : -1
-      if (isHangul(prevCp) || isHangul(nextCp)) out.push(i)
+      if (prevCp === 0x20 || nextCp === 0x20 || isCjk(prevCp) || isCjk(nextCp)) out.push(i)
     }
     prevCp = cp
     i += cp > 0xffff ? 2 : 1

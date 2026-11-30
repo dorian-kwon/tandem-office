@@ -147,6 +147,22 @@ describe('docStyleCss grid strut face', () => {
     expect(docStyleCss(parsedWith(null, 'Century'))).not.toContain('Grid Strut')
   })
 
+  it('gives balanced spaces the same baseline metrics as the grid strut', () => {
+    stubMetricsCanvas(858, 142)
+    mountBlankFace()
+    const parsed = parsedWith(GRID_SECT, 'BatangChe')
+    expect(docStyleCss(parsed)).not.toContain('GenOffice Grid Balanced Space')
+    const css = docStyleCss({ ...parsed, balanceDbcsSpacing: true, useFELayout: true })
+    const face = css
+      .split('\n')
+      .find((rule) => rule.startsWith("@font-face { font-family:'GenOffice Grid Balanced Space'"))
+    expect(face).toContain('ascent-override:85.8%; descent-override:14.2%; line-gap-override:0%')
+    expect(face).toContain('unicode-range:U+0020')
+    expect(css).toContain(
+      ".doc-page :is(.doc-grid-strut,.doc-ea-strut) .doc-hangul-space { font-family:'GenOffice Grid Balanced Space' }",
+    )
+  })
+
   it('a missing EA face rendered by a stand-in gets the strut without a grid', () => {
     // Yu Mincho body on a Latin strut: every CJK line unioned ~0.17em past its
     // 1.44 x 1.08 line-height (18.9pt for Word's 17.0 at 11pt, +4 pages)

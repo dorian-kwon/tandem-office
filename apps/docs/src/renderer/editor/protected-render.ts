@@ -1816,8 +1816,7 @@ export type RunNeighbours = { prev?: string; next?: string }
 /**
  * static-DOM counterpart of the editor's autospace pad and hangul-space
  * decorations: the character after each CJK-Latin boundary (and the first one
- * when leadPad) carries the pad margin; a space with a hangul neighbour gets
- * the half-width space face
+ * when leadPad) carries the pad margin. Balanced spaces use the half-em face.
  */
 function padSegments(
   text: string,

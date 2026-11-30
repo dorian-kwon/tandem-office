@@ -4361,11 +4361,8 @@ th.cell-rev-del {
   margin-inline-start: calc(var(--doc-autospace-pad, 0.125em) * 2);
 }
 
-/* a space with a hangul neighbour advances 0.5em in Word whatever the run font
-   (line-metrics hangulSpaceOffsets); the half-width space face supplies that
-   advance. Keep it a plain baseline inline: line-height:0 or vertical-align:top
-   on this span made the table-row cut measuring split a two-line row across
-   pages. */
+/* Balanced spaces keep a half-em advance. A baseline inline preserves the
+   text range geometry that table-row pagination uses. */
 .doc-hangul-space {
   font-family: 'GenOffice Hangul Space';
 }

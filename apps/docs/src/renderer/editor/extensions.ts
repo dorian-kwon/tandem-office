@@ -2216,12 +2216,13 @@ function autospaceRanges(node: PmNode, mode: AutospaceMode): Array<{ from: numbe
 
 const hangulSpaceCache = new WeakMap<PmNode, Array<{ from: number; to: number }>>()
 
-/** ranges (relative to the block's content start) of spaces with a hangul neighbour (.doc-hangul-space) */
+/** Content offsets of spaces that take Word's half-em advance. */
 function hangulSpaceRanges(node: PmNode): Array<{ from: number; to: number }> {
   let ranges = hangulSpaceCache.get(node)
   if (ranges === undefined) {
     const found: Array<{ from: number; to: number }> = []
-    if (hangulSpaceWideningOn() && textHasHangul(node.textContent)) {
+    const text = hangulSpaceWideningOn() ? node.textContent : ''
+    if (text.includes(' ') && (text.includes('  ') || textHasCjk(text))) {
       const parts: Array<{ text: string; offset: number }> = []
       let offset = 0
       node.forEach((child) => {

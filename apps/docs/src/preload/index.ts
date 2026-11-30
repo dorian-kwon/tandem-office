@@ -1,3 +1,4 @@
+import type { PdfBoldMark } from '../shared/pdf-bold'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { driveAiBridge } from '@genoffice/electron-utils/drive-ai-bridge'
 import { mcpToolsBridge } from '@genoffice/electron-utils/mcp-tools-bridge'
@@ -216,6 +217,7 @@ const api: DesktopApi = {
     outPath?: string,
     scale?: number,
     links?: PdfInternalLink[],
+    boldMarks?: PdfBoldMark[],
   ) =>
     ipcRenderer.invoke(
       'docs:export-pdf',
@@ -225,6 +227,7 @@ const api: DesktopApi = {
       outPath,
       scale,
       links,
+      boldMarks,
     ),
   exportHtml: (defaultName: string, html: string, outPath?: string) =>
     ipcRenderer.invoke('docs:export-html', defaultName, html, outPath),
@@ -234,8 +237,8 @@ const api: DesktopApi = {
     images: MarkdownImage[],
     outPath?: string,
   ) => ipcRenderer.invoke('docs:export-markdown', defaultName, markdown, images, outPath),
-  printPdfBuffer: (pageWidthTwips: number, pageHeightTwips: number, scale?: number) =>
-    ipcRenderer.invoke('docs:print-pdf-buffer', pageWidthTwips, pageHeightTwips, scale),
+  printPdfBuffer: (pageWidthTwips, pageHeightTwips, scale, boldMarks) =>
+    ipcRenderer.invoke('docs:print-pdf-buffer', pageWidthTwips, pageHeightTwips, scale, boldMarks),
   saveMergedPdf: (
     defaultName: string,
     base64Parts: string[],

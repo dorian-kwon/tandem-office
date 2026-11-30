@@ -102,6 +102,7 @@ import type {
 import type { AiToolCapabilities, MediaToolErrorCode } from '@genoffice/ai-search'
 import type { HeadlessExportTarget } from '@genoffice/electron-utils/headless-export'
 import type { FaceVerticalMetrics } from '@genoffice/font-metrics'
+import type { PdfBoldMark } from './pdf-bold'
 import type { AiPanelPrefs, FontFamilyInfo } from '@genoffice/ui'
 import type { DocFormat } from './open-file'
 
@@ -656,6 +657,7 @@ export interface DesktopApi {
     outPath?: string,
     scale?: number,
     links?: PdfInternalLink[],
+    boldMarks?: PdfBoldMark[],
   ): Promise<{ ok: boolean; path?: string; error?: string }>
   exportHtml(
     defaultName: string,
@@ -673,6 +675,7 @@ export interface DesktopApi {
     pageWidthTwips: number,
     pageHeightTwips: number,
     scale?: number,
+    boldMarks?: PdfBoldMark[],
   ): Promise<{ ok: boolean; base64?: string; error?: string }>
   /** Merge grouped PDF fragments in order and write to disk (missing outPath opens
    *  the save dialog; a given outPath must come from a previous export dialog) */

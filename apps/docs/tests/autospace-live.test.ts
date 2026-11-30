@@ -147,12 +147,18 @@ describe('hangul-space decorations', () => {
     editor.destroy()
   })
 
-  it('adds none in Latin, Japanese or Han text', () => {
-    for (const text of ['A B', '\u3042 \u3044', '\u6f22 \u5b57', `${H}, A`]) {
+  it('leaves single spaces after Latin text or ASCII punctuation at their natural width', () => {
+    for (const text of ['A B', `${H}, A`]) {
       const editor = makeEditor(paragraphDoc(text))
       expect(spaces(editor)).toEqual([])
       editor.destroy()
     }
+  })
+
+  it('widens spaces next to kana, Han, and consecutive ASCII spaces', () => {
+    const editor = makeEditor(paragraphDoc('\u3042 \u3044 \u6f22 A  B'))
+    expect(spaces(editor)).toEqual([' ', ' ', ' ', ' ', ' '])
+    editor.destroy()
   })
 
   it('reads the neighbour across styled-run boundaries', () => {
@@ -162,7 +168,12 @@ describe('hangul-space decorations', () => {
         {
           type: 'docParagraph',
           content: [
-            { type: 'text', text: `${H} ` },
+            { type: 'text', text: H },
+            {
+              type: 'text',
+              text: ' ',
+              marks: [{ type: 'docTextStyle', attrs: { fontAscii: 'Times New Roman' } }],
+            },
             {
               type: 'text',
               text: 'A',
@@ -250,8 +261,7 @@ describe('hangul-space advance', () => {
     const face = /font-family: 'GenOffice Hangul Space';([^}]*)\}/.exec(
       read('../src/renderer/fonts/fonts.css'),
     )
-    // GenOfficeCheLatinKR advances every glyph 0.5em (tools/build-kr-che-latin-font.py)
-    expect(face?.[1]).toContain('GenOfficeCheLatinKR.woff2')
+    expect(face?.[1]).toContain('GenOfficeBalancedSpace.woff2')
     expect(face?.[1]).toContain('unicode-range: U+0020;')
   })
 })

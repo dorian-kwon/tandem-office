@@ -8,6 +8,7 @@
  * are classified by name and code rather than by class, so this module does
  * not load the PDF packages.
  */
+import type { PageResult } from '../../../../../packages/pdf2docx/src/pipeline'
 import type { DocumentTree, InlineRun } from '../../../../../packages/pdf-structure/src/tree/types'
 import type { PageFingerprint } from '../../../../../packages/pdf-structure/src/tree/extract'
 import type { MarkdownWarning } from '../../../../../packages/pdf-structure/src/markdown/write'
@@ -43,6 +44,7 @@ export interface TranslationInput {
  * same file bytes and pages; the job then skips extraction.
  */
 export type StructureJob =
+  | { op: 'convertDoc'; source: JobSource; format: 'docx' | 'pptx' | 'xlsx'; outPath: string }
   | { op: 'tree'; source: JobSource }
   | { op: 'structuredText'; source: JobSource; tree?: DocumentTree }
   | {
@@ -177,6 +179,14 @@ export interface WriteBackJobValue {
   report: unknown
 }
 
+export interface ConvertDocJobValue {
+  outPath: string
+  pages: number
+  warnings: string[]
+  pageResults: PageResult[]
+  scannedDocument: boolean
+}
+
 // ── validation ──
 
 const ERROR_CODES: ReadonlySet<string> = new Set<PdfStructureErrorCode>([
@@ -227,6 +237,7 @@ export function parseChildMessage(raw: unknown): ChildMessage | null {
 }
 
 const OPS: ReadonlySet<string> = new Set<StructureOp>([
+  'convertDoc',
   'tree',
   'structuredText',
   'markdown',
@@ -256,6 +267,12 @@ export function parseRunMessage(raw: unknown): RunMessage | null {
   if (setup.qpdfWasmPath !== undefined && typeof setup.qpdfWasmPath !== 'string') return null
   if (!isRecord(job) || typeof job.op !== 'string' || !OPS.has(job.op)) return null
   if (!isRecord(job.source) || typeof job.source.pdfPath !== 'string') return null
+  if (
+    job.op === 'convertDoc' &&
+    (typeof job.outPath !== 'string' ||
+      (job.format !== 'docx' && job.format !== 'pptx' && job.format !== 'xlsx'))
+  )
+    return null
   return raw as unknown as RunMessage
 }
 
