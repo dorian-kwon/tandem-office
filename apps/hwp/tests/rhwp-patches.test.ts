@@ -665,6 +665,8 @@ describe('the studio source the build fetched', () => {
     'src/engine/cursor.ts',
     'src/ui/hyperlink-dialog.ts',
     'src/ui/table-cell-props-dialog.ts',
+    'src/ui/style-dialog.ts',
+    'src/ui/para-shape-dialog.ts',
     'src/view/viewport-manager.ts',
     'src/command/registry.ts',
     'src/i18n/locales/ko.ts',
@@ -766,7 +768,7 @@ describe('rhwp Hangul-key patches', () => {
     const patched = applyPatch('studio-hancom-commands', source)
     expect(patched).toContain("import { getLocale } from '@/i18n/core.ts';")
     expect(patched).toContain(
-      `import { hancomCommands, installHancomMainKeys, installHancomMenuItems, installHanjaKey } from '${HANCOM_KEYS_MODULE}';`,
+      `import { hancomCommands, installHancomMainKeys, installHancomMenuItems, installHanjaKey, installStyleKeyHints } from '${HANCOM_KEYS_MODULE}';`,
     )
     // the studio parts the new commands build on are handed over; the module imports none
     expect(patched).toContain(
@@ -994,10 +996,14 @@ describe('the table/cell properties dialog on a cell block', () => {
       '',
     ].join('\n')
     const patched = applyPatch('studio-hancom-cell-props-block', source)
-    expect(patched).toContain(`import { hancomBlockCellProps } from '${HANCOM_KEYS_MODULE}';`)
     expect(patched).toContain(
-      '      this.wasm.setCellProperties(sec, ppi, ci, this.cellIdx, newCellProps as Partial<CellProperties>);\n' +
-        '      hancomBlockCellProps(this, newCellProps);\n' +
+      `import { hancomBlockCellProps, keepUntouchedLengths } from '${HANCOM_KEYS_MODULE}';`,
+    )
+    expect(patched).toContain(
+      '      hancomBlockCellProps(this, newCellProps);\n' +
+        '      keepUntouchedLengths(newCellProps, this.cellProps);\n' +
+        '      keepUntouchedLengths(newTableProps, this.tableProps);\n' +
+        '      this.wasm.setCellProperties(sec, ppi, ci, this.cellIdx, newCellProps as Partial<CellProperties>);\n' +
         '      this.wasm.setTableProperties(',
     )
     // after the border/fill patch, which rewrites the lines just above
@@ -1137,5 +1143,85 @@ describe('rhwp hyperlink open patches', () => {
     )
     expect(STUDIO_PATCHES).toContain('studio-hyperlink-open')
     expect(STUDIO_PATCHES).toContain('studio-hyperlink-preview')
+  })
+})
+
+describe('rhwp level and style key patches', () => {
+  it('hands 한 수준 증가/감소 to the level reader instead of the style name', () => {
+    expect(STUDIO_PATCHES).toContain('studio-head-level')
+    const source = [
+      "import { StyleDialog } from '@/ui/style-dialog';",
+      "    id: 'format:level-increase',",
+      '      services.getInputHandler()?.changeOutlineLevel(-1);',
+      "    id: 'format:level-decrease',",
+      '      services.getInputHandler()?.changeOutlineLevel(1);',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-head-level', source)
+    expect(patched).toContain(`import { changeHeadLevel } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain('      changeHeadLevel(services, -1);')
+    expect(patched).toContain('      changeHeadLevel(services, 1);')
+    expect(patched).not.toContain('changeOutlineLevel(')
+    expect(() => applyPatch('studio-head-level', 'export const x = 1')).toThrow(/rhwp patch/)
+  })
+
+  it("shows a style's key beside its name in the style dialog", () => {
+    expect(STUDIO_PATCHES).toContain('studio-style-keys')
+    const source = [
+      "import { ModalDialog } from './dialog';",
+      '      item.appendChild(typeIcon);',
+      '      item.appendChild(name);',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-style-keys', source)
+    expect(patched).toContain(`import { styleKeyLabel } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain('const styleKey = styleKeyLabel(this.styles.indexOf(s));')
+    expect(patched.indexOf("key.className = 'sd-style-key';")).toBeGreaterThan(
+      patched.indexOf('item.appendChild(name);'),
+    )
+  })
+
+  it('keeps a paragraph level past the seven the level box lists', () => {
+    expect(STUDIO_PATCHES).toContain('studio-para-level-kept')
+    const source = '    this.paraLevelSelect.value = String(p.paraLevel ?? 0);\n'
+    const patched = applyPatch('studio-para-level-kept', source)
+    expect(patched).toContain('this.paraLevelSelect.appendChild(opt);')
+    expect(patched).toContain('    this.paraLevelSelect.value = ieumLevel;')
+    expect(patched).not.toContain('this.paraLevelSelect.value = String(p.paraLevel ?? 0);')
+  })
+})
+
+describe('rhwp style move patches', () => {
+  it('adds the two move buttons after delete, and their handler', () => {
+    expect(STUDIO_PATCHES).toContain('studio-style-move')
+    const source = [
+      "import { t } from '../i18n/index.ts';",
+      '    iconBar.appendChild(btnDelete);',
+      '  private handleDelete(): void {',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-style-move', source)
+    expect(patched).toContain(
+      `import { moveStyleInList, styleMoveLabels } from '${HANCOM_KEYS_MODULE}';`,
+    )
+    expect(patched.indexOf('iconBar.appendChild(btnMoveUp);')).toBeGreaterThan(
+      patched.indexOf('iconBar.appendChild(btnDelete);'),
+    )
+    expect(patched.indexOf('iconBar.appendChild(btnMoveDown);')).toBeGreaterThan(
+      patched.indexOf('iconBar.appendChild(btnMoveUp);'),
+    )
+    expect(patched).toContain('  private ieumMoveStyle(step: number): void {')
+    // the moved style stays the selected one
+    expect(patched).toContain('    this.selectedId = moved;')
+    expect(patched.match(/private handleDelete\(\): void \{/g)).toHaveLength(1)
+  })
+
+  it('gives the bridge the engine call of patch 0063', () => {
+    expect(STUDIO_PATCHES).toContain('studio-style-move-bridge')
+    const source = '  deleteStyle(styleId: number): boolean {\n'
+    const patched = applyPatch('studio-style-move-bridge', source)
+    expect(patched).toContain('  moveStyle(from: number, to: number): boolean {')
+    expect(patched).toContain('return (this.doc as any).moveStyle(from, to);')
+    expect(patched).toContain('  deleteStyle(styleId: number): boolean {')
   })
 })

@@ -8,6 +8,7 @@ import {
   hancomCellBlockKey,
   hancomCommands,
   hancomContextKey,
+  keepUntouchedLengths,
   keepsCellBlock,
 } from '../studio-plugin/hancom-keys.mjs'
 
@@ -290,6 +291,36 @@ describe("표/셀 속성 on a cell block writes every selected cell's cell tab",
     expect(d.wasm.setCellProperties.mock.calls).toEqual([
       [0, 1, 0, 1, { verticalAlign: 1, width: 5000 }],
       [0, 1, 0, 2, { verticalAlign: 1, width: 5000 }],
+    ])
+  })
+
+  it('leaves out the lengths the dialog only rounded, and keeps the one the user set', () => {
+    // 540 is shown as 1.9 mm and reads back as 539, 13803 as 48.7 mm and 13805
+    const cell = { width: 13805, height: 312, paddingLeft: 539, paddingTop: 283, verticalAlign: 1 }
+    keepUntouchedLengths(cell, { width: 13803, height: 283, paddingLeft: 540, paddingTop: 283 })
+    expect(cell).toEqual({ height: 312, verticalAlign: 1 })
+    const table = { paddingTop: 142, outerBottom: 850, pageBreak: 1 }
+    keepUntouchedLengths(table, { paddingTop: 141, outerBottom: 1200, pageBreak: 1 })
+    expect(table).toEqual({ outerBottom: 850, pageBreak: 1 })
+  })
+
+  it('writes the margins when the cell starts to have its own', () => {
+    const cell = { applyInnerMargin: true, paddingLeft: 510 }
+    keepUntouchedLengths(cell, { applyInnerMargin: false, paddingLeft: 510 })
+    expect(cell).toEqual({ applyInnerMargin: true, paddingLeft: 510 })
+  })
+
+  it('does not rewrite the rounded size of the other cells of a block', () => {
+    const d = dialog([0, 1, 2])
+    const sizes = [{}, { width: 32397, height: 1282 }, { width: 13803, height: 1282 }]
+    const wasm = {
+      ...d.wasm,
+      getCellProperties: (_s: number, _p: number, _c: number, i: number) => sizes[i],
+    }
+    hancomBlockCellProps({ ...d, wasm }, { width: 13805, height: 283 })
+    expect(d.wasm.setCellProperties.mock.calls).toEqual([
+      [0, 1, 0, 1, { width: 13805, height: 283 }],
+      [0, 1, 0, 2, { height: 283 }],
     ])
   })
 

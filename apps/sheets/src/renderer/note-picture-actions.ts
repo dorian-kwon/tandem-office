@@ -15,7 +15,7 @@ import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import { journalSize, recordNoteChange, recordNotePicture } from './edit-journal'
 import { t } from './i18n/locale'
-import { pictureFileProblem, pictureMediaType } from './picture-paste'
+import { measureImage, pictureFileProblem, pictureMediaType, readAsDataUrl } from './picture-paste'
 import type { RibbonCommandContext } from './ribbon-actions'
 import { threadStore } from './threaded-comments'
 import type { UniverRuntime } from './univer-state'
@@ -42,7 +42,11 @@ export function handleInsertNotePicture(ctx: RibbonCommandContext, runtime: Univ
   input.accept = 'image/png,image/jpeg,image/gif'
   input.onchange = () => {
     const file = input.files?.[0]
-    if (file) void insertNotePictureFile(ctx, runtime, sheetId, row, column, file)
+    if (!file) return
+    const insert = (): Promise<void> =>
+      insertNotePictureFile(ctx, runtime, sheetId, row, column, file)
+    const { runEdit } = ctx.visualContext()
+    void (runEdit ? runEdit(insert) : insert())
   }
   input.click()
 }
@@ -127,25 +131,4 @@ async function ensureNote(
     [{ op: 'set_note', sheetId, address: formatAddress(row, column), text: '' }],
     null,
   )
-}
-
-function readAsDataUrl(file: File): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
-    reader.onerror = () => resolve(null)
-    reader.readAsDataURL(file)
-  })
-}
-
-/// The picture's own size: the note's shape is given it, so a photograph is
-/// shown at its own proportions rather than stretched.
-function measureImage(dataUrl: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve) => {
-    const image = new Image()
-    image.onload = () =>
-      resolve({ width: image.naturalWidth || 480, height: image.naturalHeight || 320 })
-    image.onerror = () => resolve({ width: 480, height: 320 })
-    image.src = dataUrl
-  })
 }

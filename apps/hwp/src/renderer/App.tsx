@@ -108,6 +108,7 @@ function savePortOf(editor: RhwpEditor): SaveEditorPort {
     exportHwp: () => editor.exportHwp(),
     exportHwpx: () => editor.exportHwpx(),
     exportHwpVerify: () => editor.exportHwpVerify(),
+    savedCopiesAgree: () => agent.savedCopiesAgree(),
     listMemos: async () => {
       const listed = await agent.listMemos()
       return listed.memos.map((memo) => ({

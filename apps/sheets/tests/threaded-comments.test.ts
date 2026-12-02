@@ -90,6 +90,27 @@ describe('ThreadStore', () => {
     expect(changed).toEqual(['s1'])
   })
 
+  it('a change that waits for a save applies to the threads loaded by then', () => {
+    const { store, changed } = storeWithFile()
+    const waiting: (() => void)[] = []
+    store.schedule = (_sheetId, change) => waiting.push(change)
+    store.reply('s1', 0, 0, 'late')
+    store.add('s1', 5, 0, 'new')
+    expect(changed).toEqual([])
+    store.load({
+      sheets: [
+        {
+          id: 's1',
+          comments: [{ row: 0, column: 0, author: 'Ada', text: 'Root', thread: fileThread }],
+        },
+      ],
+    } as never)
+    for (const change of waiting) change()
+    expect(store.get('s1', 0, 0)?.replies.at(-1)?.text).toBe('late')
+    expect(store.get('s1', 5, 0)?.text).toBe('new')
+    expect(changed).toEqual(['s1', 's1'])
+  })
+
   it('notifies subscribers once per change', () => {
     const { store } = storeWithFile()
     let ticks = 0

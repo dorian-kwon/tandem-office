@@ -1436,6 +1436,15 @@ export class HwpDocument {
      */
     getParagraphCount(section_idx: number): number;
     /**
+     * 번호·개요 문단 앞에 그려지는 번호 문자열(예: `1.`, `가.`, `①`)을 반환한다.
+     *
+     * 쪽 나누기가 문서 순서로 정해 둔 값(`Paragraph::numbering_marker`)을 그대로 읽으므로
+     * 쪽 화면에 그려지는 번호와 같다. 번호·개요 문단이 아니거나 아직 정해지지 않았으면
+     * 빈 문자열이다. 글머리표는 돌려주지 않는다(`getBulletList`로 문자를 얻는다).
+     * `path_json`이 `[]`이면 본문 문단 `para_idx`, 아니면 그 경로의 칸·글상자 문단이다.
+     */
+    getParagraphHeadText(section_idx: number, para_idx: number, path_json: string): string;
+    /**
      * 문단의 글자 수(char 개수)를 반환한다.
      */
     getParagraphLength(section_idx: number, para_idx: number): number;
@@ -2163,6 +2172,18 @@ export class HwpDocument {
      * options JSON 키: `{ sec, para, ci, sx, sy, ex, ey }` (좌표는 i32). positional 과 동일 동작.
      */
     moveLineEndpointEx(options_json: string): string;
+    /**
+     * [ieum] 스타일을 목록의 다른 자리로 옮긴다(한컴 스타일 창의 한 줄 위로/아래로).
+     *
+     * `from`의 스타일을 빼서 `to` 자리에 넣는다. 그 사이의 스타일은 한 칸씩 밀리고, 옮겨진
+     * 번호를 가리키던 모든 참조(문단·덧말·바탕쪽·메모·다른 스타일의 다음 스타일)를 함께 고친다.
+     * 스타일의 이름과 모양, 그 스타일을 쓰는 문단의 모양은 바뀌지 않는다. 바뀌는 것은 번호뿐이다.
+     *
+     * 바탕글(0번)은 옮기지 않고 그 자리로도 옮기지 않는다. 지운 스타일의 문단이 0번으로 가기
+     * 때문이다. 문단은 스타일 번호를 1바이트로 저장하므로 256개를 넘긴 목록도 옮기지 않는다.
+     * 반환값: 옮겼으면(또는 이미 그 자리면) true, 번호가 범위를 벗어나면 false.
+     */
+    moveStyle(from: number, to: number): boolean;
     /**
      * 표의 위치 오프셋(vertical_offset, horizontal_offset)을 이동한다.
      *
@@ -3559,6 +3580,7 @@ export interface InitOutput {
     readonly hwpdocument_getParaPropertiesInHf: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getParaShapeSet: (a: number, b: number, c: number) => [number, number];
     readonly hwpdocument_getParagraphCount: (a: number, b: number) => [number, number, number];
+    readonly hwpdocument_getParagraphHeadText: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getParagraphLength: (a: number, b: number, c: number) => [number, number, number];
     readonly hwpdocument_getPdfImportDiagnostics: (a: number) => [number, number];
     readonly hwpdocument_getPdfImportPolicy: () => [number, number];
@@ -3686,6 +3708,7 @@ export interface InitOutput {
     readonly hwpdocument_moveInlineControl: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_moveLineEndpoint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly hwpdocument_moveLineEndpointEx: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly hwpdocument_moveStyle: (a: number, b: number, c: number) => number;
     readonly hwpdocument_moveTableOffset: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly hwpdocument_moveVertical: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly hwpdocument_moveVerticalByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];

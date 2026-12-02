@@ -66,7 +66,8 @@ describe('AI source wiring in App.tsx', () => {
     expect(lazyApply.slice(0, lazyApply.indexOf('function runUiOps'))).toMatch(
       /aiEdit:\s*true,\s*translation,/,
     )
-    expect(app).toMatch(/await runUiOps\(ops,\s*undefined,\s*true,\s*translation\)/)
+    expect(app).toContain('saveHold.run(() => runUiOps(...request))')
+    expect(app).toMatch(/await runOpsUnlessSaving\(ops,\s*undefined,\s*true,\s*translation\)/)
   })
 
   it('keeps ribbon and dialog edits (runUiOps default) out of the AI path', () => {

@@ -572,7 +572,7 @@ const PATCHES = {
           "import { CellBorderBgDialog } from '@/ui/cell-border-bg-dialog';\n" +
           "import { TableCellPropsDialog } from '@/ui/table-cell-props-dialog';\n" +
           "import { showToast } from '@/ui/toast';\n" +
-          `import { hancomCommands, installHancomMainKeys, installHancomMenuItems, installHanjaKey } from '${HANCOM_KEYS_MODULE}';`,
+          `import { hancomCommands, installHancomMainKeys, installHancomMenuItems, installHanjaKey, installStyleKeyHints } from '${HANCOM_KEYS_MODULE}';`,
       },
       // the new commands, with the studio parts they build on, and their menu items
       {
@@ -584,12 +584,137 @@ const PATCHES = {
           '  CellBorderBgDialog, TableCellPropsDialog, showToast,\n' +
           '}));\n' +
           'installHancomMenuItems(document, getLocale());\n' +
+          "// Ctrl+1..0 beside the toolbar's style names while its list is in use\n" +
+          'installStyleKeyHints(document);\n' +
           '// the keys the main process takes first and hands back for the table (decision 0060)\n' +
           'installHancomMainKeys(window, () => inputHandler, dispatcher);\n' +
           '// the Hanja key on a word already typed (the input method only converts while composing)\n' +
           'installHanjaKey(window, () => inputHandler, dispatcher);',
       },
     ],
+  },
+  'studio-head-level': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]commands[\\/]format\.ts$/,
+    // 한 수준 증가/감소 read the level off a style named `개요 N`; the level is the
+    // paragraph's own, and the document's styles and level mapping say where it moves
+    // (changeHeadLevel in hancom-keys.mjs)
+    edits: [
+      {
+        find: "import { StyleDialog } from '@/ui/style-dialog';",
+        replace:
+          "import { StyleDialog } from '@/ui/style-dialog';\n" +
+          `import { changeHeadLevel } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: 'services.getInputHandler()?.changeOutlineLevel(-1);',
+        replace: 'changeHeadLevel(services, -1);',
+      },
+      {
+        find: 'services.getInputHandler()?.changeOutlineLevel(1);',
+        replace: 'changeHeadLevel(services, 1);',
+      },
+    ],
+  },
+  'studio-style-keys': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]ui[\\/]style-dialog\.ts$/,
+    // the style dialog's list shows Ctrl+1..0 beside the styles those keys apply
+    edits: [
+      {
+        find: "import { ModalDialog } from './dialog';",
+        replace:
+          "import { ModalDialog } from './dialog';\n" +
+          `import { styleKeyLabel } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: ['      item.appendChild(typeIcon);', '      item.appendChild(name);'].join('\n'),
+        replace: [
+          '      item.appendChild(typeIcon);',
+          '      item.appendChild(name);',
+          '      const styleKey = styleKeyLabel(this.styles.indexOf(s));',
+          '      if (styleKey) {',
+          "        const key = document.createElement('span');",
+          "        key.className = 'sd-style-key';",
+          // the name's own colour, fainter: no colour of its own to keep in step with a skin
+          "        key.style.cssText = 'flex-shrink:0;margin-left:8px;opacity:0.65;font-size:0.9em;font-weight:400;';",
+          '        key.textContent = styleKey;',
+          '        item.appendChild(key);',
+          '      }',
+        ].join('\n'),
+      },
+    ],
+  },
+  'studio-style-move': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]ui[\\/]style-dialog\.ts$/,
+    // Hangul's 한 줄 위로/아래로 beside add, edit and delete (moveStyleInList in hancom-keys.mjs)
+    edits: [
+      {
+        find: "import { t } from '../i18n/index.ts';",
+        replace:
+          "import { t } from '../i18n/index.ts';\n" +
+          `import { moveStyleInList, styleMoveLabels } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: '    iconBar.appendChild(btnDelete);',
+        replace: [
+          '    iconBar.appendChild(btnDelete);',
+          '    const ieumMoveLabels = styleMoveLabels();',
+          "    const btnMoveUp = this.createIconBtn('▲', ieumMoveLabels[0], () => this.ieumMoveStyle(-1));",
+          "    const btnMoveDown = this.createIconBtn('▼', ieumMoveLabels[1], () => this.ieumMoveStyle(1));",
+          "    btnMoveUp.dataset.ieumStyleMove = 'up';",
+          "    btnMoveDown.dataset.ieumStyleMove = 'down';",
+          "    btnMoveUp.style.marginLeft = '8px';",
+          "    btnMoveUp.style.fontSize = btnMoveDown.style.fontSize = '11px';",
+          '    iconBar.appendChild(btnMoveUp);',
+          '    iconBar.appendChild(btnMoveDown);',
+        ].join('\n'),
+      },
+      {
+        find: '  private handleDelete(): void {',
+        replace: [
+          '  private ieumMoveStyle(step: number): void {',
+          '    const moved = moveStyleInList(this.wasm, this.services, this.eventBus, this.selectedId, step);',
+          '    if (moved === null) return;',
+          '    this.selectedId = moved;',
+          '    this.loadStyles();',
+          '    this.updateInfo();',
+          "    this.styleList.querySelector('.sd-selected')?.scrollIntoView({ block: 'nearest' });",
+          '  }',
+          '',
+          '  private handleDelete(): void {',
+        ].join('\n'),
+      },
+    ],
+  },
+  'studio-style-move-bridge': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]wasm-bridge\.ts$/,
+    // the engine call of vendor/rhwp-core patch 0063, beside the bridge's other style calls
+    find: '  deleteStyle(styleId: number): boolean {',
+    replace: [
+      '  /** Moves a style to another place in the style list; every reference moves with it. */',
+      '  moveStyle(from: number, to: number): boolean {',
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    // eslint-disable-next-line @typescript-eslint/no-explicit-any',
+      '    return (this.doc as any).moveStyle(from, to);',
+      '  }',
+      '',
+      '  deleteStyle(styleId: number): boolean {',
+    ].join('\n'),
+  },
+  'studio-para-level-kept': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]ui[\\/]para-shape-dialog\.ts$/,
+    // the level box lists seven levels; a paragraph at 8 to 10 showed an empty box, and OK
+    // then wrote level 1 over it. The paragraph's own level gets an entry.
+    find: '    this.paraLevelSelect.value = String(p.paraLevel ?? 0);',
+    replace: [
+      '    const ieumLevel = String(p.paraLevel ?? 0);',
+      '    if (!Array.from(this.paraLevelSelect.options).some(o => o.value === ieumLevel)) {',
+      "      const opt = document.createElement('option');",
+      '      opt.value = ieumLevel;',
+      "      opt.textContent = i18nText('dialog.paraShape.opt.text', { p1: (p.paraLevel ?? 0) + 1 });",
+      '      this.paraLevelSelect.appendChild(opt);',
+      '    }',
+      '    this.paraLevelSelect.value = ieumLevel;',
+    ].join('\n'),
   },
   'studio-hancom-page-number': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]wasm-bridge\.ts$/,
@@ -1164,7 +1289,7 @@ const PATCHES = {
         find: "import { t as i18nText } from '../i18n/index.ts';",
         replace:
           "import { t as i18nText } from '../i18n/index.ts';\n" +
-          `import { hancomBlockCellProps } from '${HANCOM_KEYS_MODULE}';`,
+          `import { hancomBlockCellProps, keepUntouchedLengths } from '${HANCOM_KEYS_MODULE}';`,
       },
       // the other cells of a block take the cell tab too, in the same undo step
       {
@@ -1173,8 +1298,10 @@ const PATCHES = {
           '      this.wasm.setTableProperties(',
         ].join('\n'),
         replace: [
-          '      this.wasm.setCellProperties(sec, ppi, ci, this.cellIdx, newCellProps as Partial<CellProperties>);',
           '      hancomBlockCellProps(this, newCellProps);',
+          '      keepUntouchedLengths(newCellProps, this.cellProps);',
+          '      keepUntouchedLengths(newTableProps, this.tableProps);',
+          '      this.wasm.setCellProperties(sec, ppi, ci, this.cellIdx, newCellProps as Partial<CellProperties>);',
           '      this.wasm.setTableProperties(',
         ].join('\n'),
       },
@@ -1784,6 +1911,11 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-hancom-equal-cells',
   'studio-hancom-chords',
   'studio-hancom-page-number',
+  'studio-head-level',
+  'studio-style-keys',
+  'studio-style-move',
+  'studio-style-move-bridge',
+  'studio-para-level-kept',
   'studio-quick-correct',
   'studio-format-copy-safety',
   'studio-format-copy',
@@ -1983,6 +2115,10 @@ export const hancomHooks = [
       'private caret: CaretRenderer',
       'private deleteSelection(',
       'applyStyle(styleId: number): void',
+      // 한 수준 증가/감소 on the caret's or the selection's paragraphs (changeHeadLevel)
+      'private getParaFormatTargetsAtCursor(): ParaFormatTarget[]',
+      // the caret a style move leaves where it was (moveStyleInList)
+      'getPosition(): { sectionIndex: number; paragraphIndex: number; charOffset: number }',
       'executeOperation(desc: OperationDescriptor): void',
       'updateCellSelection(',
       'private cellSelectionRenderer: CellSelectionRenderer | null',
@@ -2050,6 +2186,10 @@ export const hancomHooks = [
       'getCellStyleAt(sec: number, parentPara: number, controlIdx: number, cellIdx: number, cellParaIdx: number)',
       'applyStyle(sec: number, para: number, styleId: number): { ok: boolean }',
       'applyCellStyle(sec: number, parentPara: number, controlIdx: number, cellIdx: number, cellParaIdx: number, styleId: number)',
+      // the styles' own levels and a nested cell's paragraph (changeHeadLevel)
+      'getStyleDetail(styleId: number)',
+      'getCellParaPropertiesAtByPath(sec: number, parentPara: number, pathJson: string)',
+      'applyParaFormatInCellByPath(sec: number, parentPara: number, pathJson: string, propsJson: string)',
       'findOrCreateFontIdForLang(lang: number, name: string): number',
       'getCellParagraphCountByPath(sec: number, parentPara: number, pathJson: string)',
       'getCellParagraphLengthByPath(sec: number, parentPara: number, pathJson: string)',

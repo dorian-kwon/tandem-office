@@ -29,6 +29,9 @@ export interface MergeWorkbooksDeps {
   runtime: UniverRuntime
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
   setMessage: (message: string) => void
+  /// Runs an edit that awaits before it records (a file read, a sidecar read):
+  /// as one step a save waits for, refused while a save runs (App.tsx).
+  runEdit?: (edit: () => Promise<void>) => Promise<void>
 }
 
 /** Excel's sheet-name cap; the save path's sheetNameSchema enforces the same limit. */
@@ -308,7 +311,10 @@ export async function mergeWorkbooksIntoCurrent(deps: MergeWorkbooksDeps): Promi
       setMessage(t('appOpenCanceled'))
       return
     }
-    await mergeSourcesIntoCurrent(deps, sources)
+    const merge = async (): Promise<void> => {
+      await mergeSourcesIntoCurrent(deps, sources)
+    }
+    await (deps.runEdit ? deps.runEdit(merge) : merge())
   } catch (error: unknown) {
     setMessage(error instanceof Error ? error.message : t('appMergeWorkbooksFailed'))
   }

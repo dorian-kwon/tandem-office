@@ -1,3 +1,4 @@
+import { DEFAULT_OUTLINE_STYLE_MAP, planHeadLevelChange } from './outline.mjs'
 /**
  * Hancom Hangul's default keys in the rhwp-studio editor (decision 0060).
  *
@@ -725,6 +726,121 @@ export function innerTableTabRow(ih) {
 }
 
 const digitOf = (n) => String(n % 10)
+
+/**
+ * The key that applies the style at this place in the document's style list (0 for the
+ * first), or '' past the tenth: what the style lists show beside a name, as Hangul does.
+ */
+export function styleKeyLabel(index) {
+  return Number.isInteger(index) && index >= 0 && index < STYLE_KEYS
+    ? `Ctrl+${digitOf(index + 1)}`
+    : ''
+}
+
+/** The style dialog's two move buttons, in the studio's language: [up, down]. */
+export function styleMoveLabels() {
+  return koreanUi ? ['한 줄 위로 이동', '한 줄 아래로 이동'] : ['Move Up', 'Move Down']
+}
+
+/**
+ * Hangul's 한 줄 위로/아래로 in the style dialog: the style moves one place in the document's
+ * style list (step -1 up, 1 down), and with it the key that applies it (Ctrl+1..0 reach the
+ * first ten). Only the styles' numbers change; the engine moves every reference along, so
+ * each paragraph keeps its style and its look. Each move is one undo step.
+ *
+ * 바탕글 stays first: a deleted style's paragraphs go to the first style.
+ *
+ * @returns {number | null} the style's new number, or null when it did not move
+ */
+export function moveStyleInList(wasm, services, eventBus, styleId, step) {
+  if (!wasm || !Number.isInteger(styleId) || (step !== 1 && step !== -1)) return null
+  try {
+    const count = wasm.getStyleList().length
+    const to = styleId + step
+    if (styleId === 0 || to === 0) {
+      if (styleId < count) {
+        tellUser(
+          koreanUi
+            ? '바탕글은 스타일 목록의 첫 자리에 둡니다.'
+            : 'The first style keeps its place at the top of the list.',
+        )
+      }
+      return null
+    }
+    if (styleId < 0 || styleId >= count || to >= count) return null
+    const ih = services?.getInputHandler?.()
+    if (ih) {
+      const position = ih.getPosition()
+      let before = null
+      const move = (bridge, from, target) => {
+        if (!bridge.moveStyle(from, target)) throw new Error('the style did not move')
+      }
+      const discard = (bridge) => {
+        if (before === null) return
+        bridge.discardSnapshot(before)
+        before = null
+      }
+      ih.executeOperation({
+        kind: 'command',
+        command: {
+          type: 'moveStyle',
+          timestamp: Date.now(),
+          execute(bridge) {
+            before ??= bridge.saveSnapshot()
+            try {
+              move(bridge, styleId, to)
+            } catch (err) {
+              discard(bridge)
+              throw err
+            }
+            return { ...position }
+          },
+          undo(bridge) {
+            // Reverse the live clipboard mapping, then recover the document's original raw streams.
+            move(bridge, to, styleId)
+            bridge.restoreSnapshot(before)
+            return { ...position }
+          },
+          mergeWith: () => null,
+          snapshotResourceCount: () => (before === null ? 0 : 1),
+          discard,
+        },
+      })
+    } else {
+      if (!wasm.moveStyle(styleId, to)) return null
+      eventBus?.emit?.('document-changed')
+    }
+    return to
+  } catch (err) {
+    console.warn('[hancom-keys] moveStyleInList failed:', err)
+    return null
+  }
+}
+
+/**
+ * Shows each style's key beside its name in the toolbar's style list while the list is in
+ * use. The names themselves stay as they are (an option's label, not its text): the closed
+ * box is too narrow for both, and the plugin compares the text with the document's styles.
+ */
+export function installStyleKeyHints(doc) {
+  const select = doc?.querySelector?.('#style-name')
+  if (!select || select.dataset.ieumStyleKeys) return
+  select.dataset.ieumStyleKeys = 'on'
+  const show = () => {
+    Array.from(select.options).forEach((option, index) => {
+      const key = styleKeyLabel(index)
+      if (key) option.label = `${option.textContent}\u2003${key}`
+      else option.removeAttribute('label')
+    })
+  }
+  const hide = () => {
+    for (const option of select.options) option.removeAttribute('label')
+  }
+  for (const type of ['pointerdown', 'mousedown', 'keydown', 'focus']) {
+    select.addEventListener(type, show)
+  }
+  for (const type of ['change', 'blur']) select.addEventListener(type, hide)
+}
 
 /**
  * The studio's entries Hangul gives another meaning, or that only stood in for a key a browser
@@ -1689,8 +1805,49 @@ export function hancomBlockCellProps(dialog, props) {
   }
   if (Object.keys(changed).length === 0) return
   for (const cellIdx of block.cellIndices) {
-    if (cellIdx !== dialog.cellIdx)
-      dialog.wasm.setCellProperties(at.sec, at.ppi, at.ci, cellIdx, changed)
+    if (cellIdx === dialog.cellIdx) continue
+    const props = { ...changed }
+    // a size this cell already has, read back from the dialog's rounded mm, is not a new size
+    if (CELL_PROPS_ALWAYS.some((key) => key in props)) {
+      const own = dialog.wasm.getCellProperties?.(at.sec, at.ppi, at.ci, cellIdx) ?? {}
+      for (const key of CELL_PROPS_ALWAYS) if (roundedFrom(props[key], own[key])) delete props[key]
+    }
+    if (Object.keys(props).length > 0)
+      dialog.wasm.setCellProperties(at.sec, at.ppi, at.ci, cellIdx, props)
+  }
+}
+
+/** The lengths 표/셀 속성 shows in mm to one place and reads back whether or not they were touched. */
+const DIALOG_LENGTHS = [
+  ...CELL_PROPS_ALWAYS,
+  ...CELL_PADDINGS,
+  'cellSpacing',
+  'outerLeft',
+  'outerRight',
+  'outerTop',
+  'outerBottom',
+  'vertOffset',
+  'horzOffset',
+  'captionSpacing',
+  'captionWidth',
+]
+
+const roundedFrom = (value, own) =>
+  typeof value === 'number' && typeof own === 'number' && value === throughMm(own)
+
+/**
+ * Takes out of `props` the lengths the user left as they were: the dialog shows 540 as 1.9 mm and
+ * writes 539 back. Any change of a width or a margin makes the engine lay the cell's text out
+ * again, so setting only the height also rewrote the rest of the table's geometry.
+ * Called from the dialog's apply, for its cell tab and for the table (studio-hancom-cell-props-block).
+ */
+export function keepUntouchedLengths(props, shown) {
+  if (!props || !shown) return
+  // a cell that starts or stops having its own margins takes the ones the dialog shows
+  const marginsTaken = props.applyInnerMargin !== shown.applyInnerMargin
+  for (const key of DIALOG_LENGTHS) {
+    if (marginsTaken && CELL_PADDINGS.includes(key) && 'applyInnerMargin' in props) continue
+    if (roundedFrom(props[key], shown[key])) delete props[key]
   }
 }
 
@@ -3663,6 +3820,155 @@ export function hancomCommands(locale, studio = {}) {
     })
   }
   return commands
+}
+
+const paraTargetJson = (target) => JSON.stringify(target.path)
+
+/** A paragraph the editor formats (its caret's, or each of a selection's): what it is now. */
+function headTargetState(wasm, target) {
+  if (target.kind === 'body') {
+    return {
+      props: wasm.getParaPropertiesAt(target.sec, target.para),
+      style: wasm.getStyleAt(target.sec, target.para),
+    }
+  }
+  if (target.kind === 'cell') {
+    const at = [
+      target.sec,
+      target.parentPara,
+      target.controlIdx,
+      target.cellIdx,
+      target.cellParaIdx,
+    ]
+    return { props: wasm.getCellParaPropertiesAt(...at), style: wasm.getCellStyleAt(...at) }
+  }
+  // a paragraph of a table in a table: the engine reads its shape by path, not its style
+  return {
+    props: wasm.getCellParaPropertiesAtByPath(
+      target.sec,
+      target.parentPara,
+      paraTargetJson(target),
+    ),
+    style: null,
+  }
+}
+
+function applyHeadStep(wasm, { target, style, paraLevel }) {
+  if (target.kind === 'body') {
+    if (style) wasm.applyStyle(target.sec, target.para, style.id)
+    if (paraLevel === undefined) return
+    if (wasm.getParaPropertiesAt(target.sec, target.para).paraLevel !== paraLevel) {
+      wasm.applyParaFormat(target.sec, target.para, JSON.stringify({ paraLevel }))
+    }
+    return
+  }
+  if (target.kind === 'cell') {
+    const at = [
+      target.sec,
+      target.parentPara,
+      target.controlIdx,
+      target.cellIdx,
+      target.cellParaIdx,
+    ]
+    if (style) wasm.applyCellStyle(...at, style.id)
+    if (paraLevel === undefined) return
+    if (wasm.getCellParaPropertiesAt(...at).paraLevel !== paraLevel) {
+      wasm.applyParaFormatInCell(...at, JSON.stringify({ paraLevel }))
+    }
+    return
+  }
+  if (paraLevel === undefined) return
+  wasm.applyParaFormatInCellByPath(
+    target.sec,
+    target.parentPara,
+    paraTargetJson(target),
+    JSON.stringify({ paraLevel }),
+  )
+}
+
+/**
+ * Hangul's 한 수준 증가 (delta -1) and 한 수준 감소 (delta 1) on the caret's paragraph or
+ * each paragraph of the selection, as one undo step. The studio's own read the level off a
+ * style named `개요 N` and applied `개요 N±1`: a paragraph whose level the document set any
+ * other way (on the paragraph itself, by a style of another name, a numbered paragraph, a
+ * style of the level mapping) did not move, and one that did kept a level set on itself.
+ * Here the level is the paragraph's own and the styles' own (planHeadLevelChange), and a
+ * paragraph of a mapped style moves to the style mapped to the next level.
+ *
+ * @returns {boolean} whether any paragraph moved
+ */
+export function changeHeadLevel(services, delta) {
+  const ih = services?.getInputHandler?.()
+  const wasm = services?.wasm
+  if (!ih || !wasm || (delta !== 1 && delta !== -1)) return false
+  try {
+    const targets = ih.getParaFormatTargetsAtCursor()
+    if (!Array.isArray(targets) || targets.length === 0) return false
+    const styles = wasm
+      .getStyleList()
+      .filter((style) => style.type === undefined || style.type === 0)
+    const heads = new Map()
+    const headOfStyle = (id) => {
+      if (!heads.has(id)) {
+        let head = null
+        try {
+          head = wasm.getStyleDetail(id)?.paraProps ?? null
+        } catch {
+          // a style the engine cannot describe gives no level
+        }
+        heads.set(id, head)
+      }
+      return heads.get(id)
+    }
+    const styleMap = DEFAULT_OUTLINE_STYLE_MAP
+
+    const steps = []
+    for (const target of targets) {
+      const { props, style } = headTargetState(wasm, target)
+      const byHead = () => {
+        const plan = planHeadLevelChange({
+          head: props,
+          style,
+          styles,
+          headOfStyle,
+          delta,
+          styleMap,
+        })
+        return plan.ok ? { target, style: plan.style, paraLevel: plan.toLevel - 1 } : null
+      }
+      const byMap = () => {
+        const level = styleMap[style?.name]
+        if (!Number.isInteger(level)) return null
+        for (const [name, mappedLevel] of Object.entries(styleMap)) {
+          if (mappedLevel !== level + delta) continue
+          const next = styles.find(
+            (candidate) => (candidate.name || candidate.englishName) === name,
+          )
+          if (next) return { target, style: next }
+        }
+        return null
+      }
+      // an outline paragraph by its level; any other by the level its style is mapped to,
+      // and a numbered paragraph without such a style by its number level
+      const step = props?.headType === 'Outline' ? byHead() : (byMap() ?? byHead())
+      if (step) steps.push(step)
+    }
+    if (steps.length === 0) return false
+
+    const caret = ih.getCursorPosition()
+    ih.executeOperation({
+      kind: 'snapshot',
+      operationType: 'changeHeadLevel',
+      operation: (bridge) => {
+        for (const step of steps) applyHeadStep(bridge, step)
+        return { ...caret }
+      },
+    })
+    return true
+  } catch (err) {
+    console.warn('[hancom-keys] changeHeadLevel failed:', err)
+    return false
+  }
 }
 
 /** Menu items for the new commands, each after a studio item: [command, after, Korean, English]. */

@@ -22,6 +22,11 @@ export interface SaveEditorPort {
   exportHwpx(): Promise<Uint8Array>
   /** serialize to HWP, reload the result inside the engine, report whether it came back whole */
   exportHwpVerify(): Promise<SaveVerifyInfo>
+  /**
+   * asked when that check gives another page count: the document written as .hwp and as .hwpx
+   * opens with the same pages and the open document's text, so only the edited layout differs
+   */
+  savedCopiesAgree?(): Promise<boolean>
   /** the memos the editor holds; null when it cannot list them */
   listMemos(): Promise<MemoSnapshot[] | null>
   /** hold off user input while memos are listed and the bytes are exported */
@@ -156,8 +161,14 @@ export async function runSave(
     if (begin.format === 'hwp') {
       const verify = await editor.exportHwpVerify()
       if (!verify.recovered || verify.pageCountBefore !== verify.pageCountAfter) {
-        api.abortSave()
-        return { kind: 'failed', reason: 'verify', verify }
+        const whole =
+          verify.pageCountAfter > 0 &&
+          verify.pageCountBefore !== verify.pageCountAfter &&
+          (await editor.savedCopiesAgree?.().catch(() => false)) === true
+        if (!whole) {
+          api.abortSave()
+          return { kind: 'failed', reason: 'verify', verify }
+        }
       }
       bytes = await editor.exportHwp()
     } else {

@@ -480,29 +480,215 @@ export interface CloneChild {
   mb: number
   /** zero-height marker (hidden bookmarks etc.): always kept, never worth pruning */
   zero: boolean
+  /** CSS float: its box advances nothing, so the next block's spacer must not start below it */
+  floated?: boolean
+  /** no float, anchored box or drawing inside: its ink stays in its own box */
+  plain?: boolean
+  /** a table cut up by rows: one block can be longer than the rest of the document */
+  rows?: CloneRows
+}
+
+/** rows no rowspan ties together, in virtual coordinates */
+export interface CloneRowGroup {
+  /** outerHTML per tr */
+  html: string[]
+  vTop: number
+  vBottom: number
+  /** height of the group's first tr */
+  firstHeight: number
+  plain: boolean
+  /** header rows and the first row (they carry the outer border) stay in every clone */
+  keep: boolean
+}
+
+export interface CloneRows {
+  /** table markup before the first and after the last row */
+  pre: string
+  post: string
+  cols: number
+  groups: CloneRowGroup[]
+}
+
+/** Blink lays out in 1/64 of a device pixel and truncates CSS lengths to it */
+const layoutUnit = (): number => 1 / (64 * (window.devicePixelRatio || 1))
+/** the used value of a CSS length */
+const usedLength = (px: number): number => {
+  const u = layoutUnit()
+  return Math.trunc(px / u + 1e-3) * u
+}
+/** A measured distance as a length that truncates back to itself: float noise alone
+ *  loses a unit per spacer, and one unit can flip the pixel snapping of a page. */
+const exactLength = (px: number): number => {
+  const u = layoutUnit()
+  return px > 0 ? (Math.round(px / u) + 0.25) * u : 0
+}
+
+/** tables below this many rows are cloned whole */
+const ROW_PRUNE_MIN = 24
+
+/**
+ * A long table as separately prunable rows, or undefined when a spacer row could
+ * change its layout: widths that depend on the cells, several row sections, page
+ * chrome between or grown into the rows.
+ */
+export function cloneRowsOf(el: HTMLElement, vTop: number): CloneRows | undefined {
+  if (!(el instanceof HTMLTableElement) || el.rows.length < ROW_PRUNE_MIN) return undefined
+  const body = el.tBodies[0]
+  if (el.tBodies.length !== 1 || el.tHead || el.tFoot) return undefined
+  if (getComputedStyle(el).tableLayout !== 'fixed') return undefined
+  if (el.querySelector('[class*="page-gap"], .page-repeat-header, [data-base-rowspan]'))
+    return undefined
+  const trs = Array.from(body.children)
+  if (!trs.every((tr) => tr instanceof HTMLTableRowElement)) return undefined
+  const rows = trs as HTMLTableRowElement[]
+  const html = rows.map((tr) => tr.outerHTML)
+  const whole = el.outerHTML
+  const inner = html.join('')
+  const at = whole.indexOf(inner)
+  if (at < 0) return undefined
+  const tableTop = el.getBoundingClientRect().top
+  const groups: CloneRowGroup[] = []
+  let cols = 1
+  /** first row index no earlier cell spans into */
+  let freeAt = 0
+  let header = true
+  rows.forEach((tr, i) => {
+    const r = tr.getBoundingClientRect()
+    const cells = Array.from(tr.cells)
+    cols = Math.max(
+      cols,
+      cells.reduce((n, c) => n + c.colSpan, 0),
+    )
+    if (i > 0 && tr.dataset.repeatHeader !== '1') header = false
+    const top = vTop + r.top - tableTop
+    const plain = !tr.querySelector(REACHING_OUT)
+    const last = groups[groups.length - 1]
+    if (last && i < freeAt) {
+      last.html.push(html[i])
+      last.vBottom = top + r.height
+      last.plain &&= plain
+      last.keep ||= header
+    } else {
+      groups.push({
+        html: [html[i]],
+        vTop: top,
+        vBottom: top + r.height,
+        firstHeight: r.height,
+        plain,
+        keep: header,
+      })
+    }
+    for (const c of cells) freeAt = Math.max(freeAt, c.rowSpan === 0 ? rows.length : i + c.rowSpan)
+  })
+  return { pre: whole.slice(0, at), post: whole.slice(at + inner.length), cols, groups }
+}
+
+/** the table's markup for one page window, pruned rows as spacer rows */
+export function prunedRowsHtml(t: CloneRows, from: number, to: number): string {
+  const spacerRow = (h: number) =>
+    `<tr class="pv-prune-spacer" style="height:${exactLength(h)}px"><td colspan="${t.cols}" ` +
+    `style="height:0;padding:0 !important;border:none !important;font-size:0;line-height:0"></td></tr>`
+  const parts: string[] = []
+  let pruned = 0
+  let prunedTop = 0
+  const flush = (bottom: number) => {
+    if (!pruned) return
+    const h = bottom - prunedTop
+    // banded styles count rows: the rows after the spacer keep their parity
+    const half = usedLength(h / 2)
+    parts.push(pruned % 2 ? spacerRow(h) : spacerRow(half) + spacerRow(h - half))
+    pruned = 0
+  }
+  for (const g of t.groups) {
+    const pad = g.plain ? CLONE_PRUNE_PAD_PLAIN : CLONE_PRUNE_PAD
+    if (!g.keep && (g.vBottom <= from - pad || g.vTop >= to + pad)) {
+      if (!pruned) prunedTop = g.vTop
+      pruned += g.html.length
+      continue
+    }
+    const after = pruned > 0
+    flush(g.vTop)
+    g.html.forEach((html, i) => {
+      // collapsed borders: the row may have taken part of its height from the
+      // border it shared with the pruned row
+      parts.push(
+        after && i === 0 ? addCloneStyle(html, `height:${exactLength(g.firstHeight)}px;`) : html,
+      )
+    })
+  }
+  flush(t.groups[t.groups.length - 1].vBottom)
+  return t.pre + parts.join('') + t.post
 }
 
 /**
- * Per-page full-document clones cost pages × doc DOM; past this budget (top-level
- * blocks × pages) a 300+-page document OOMs the renderer during preview/export
- * ("Promise was collected"), so pages switch to pruned clones: blocks outside the
- * page window collapse into fixed-height spacers.
+ * Per-page full-document clones cost pages × doc DOM. Blink pays per element, and
+ * far before the renderer runs out of memory: a 50-page, 15k-element text
+ * document (0.73 M cloned elements) took 7.5 GB and three minutes to export, so an
+ * 8 GB machine was swapping at that size already. Past this budget pages switch
+ * to pruned clones: blocks outside the page window collapse into fixed-height
+ * spacers, and the preview grows with the page count instead of its square.
  */
-const CLONE_PRUNE_BUDGET = 150_000
-/**
- * Blocks under-count a document whose blocks are individually huge (page-long
- * tables, heavily run-split paragraphs): a 112-page report of 869 blocks but
- * 87k elements stayed under the block budget, so the preview carried 9.7 M
- * nodes and each chunked printToPDF took minutes. Elements are what Blink
- * pays for, so they get their own budget.
- */
-const CLONE_PRUNE_ELEMENT_BUDGET = 2_000_000
+const CLONE_PRUNE_ELEMENT_BUDGET = 100_000
 /** window slack around a page (px): keeps neighbours whose floats/overflow bleed into the page */
 const CLONE_PRUNE_PAD = 2000
+/** ...and for blocks nothing can reach out of: most of a clone is otherwise its neighbours' pages */
+const CLONE_PRUNE_PAD_PLAIN = 300
+/** anything that may paint outside its block's own box */
+const REACHING_OUT =
+  'img,svg,canvas,object,iframe,[style*="position"],[style*="float"],[style*="transform"],' +
+  ['float', 'anchor', 'textbox', 'img', 'shape', 'frame', 'vert', 'protected', 'boxes', 'drop']
+    .map((c) => `[class*="${c}"]`)
+    .join(',')
 
-/** Per-page clones of the whole document are affordable only within both budgets. */
-export function shouldPruneClones(pages: number, blocks: number, elements: number): boolean {
-  return pages * blocks >= CLONE_PRUNE_BUDGET || pages * elements >= CLONE_PRUNE_ELEMENT_BUDGET
+/** Per-page clones of the whole document are affordable only within the budget. */
+export function shouldPruneClones(pages: number, elements: number): boolean {
+  return pages * elements >= CLONE_PRUNE_ELEMENT_BUDGET
+}
+
+/** Appends inline declarations to the opening tag of serialized markup. */
+export function addCloneStyle(html: string, css: string): string {
+  // outerHTML always double-quotes attribute values
+  const tag = /^<[a-zA-Z][^\s/>]*(?:\s+[^\s=>"]+(?:="[^"]*")?)*\s*>/.exec(html)?.[0]
+  if (!tag || !css) return html
+  const style = /\sstyle="([^"]*)"/.exec(tag)
+  const next = style
+    ? tag.slice(0, style.index) +
+      ` style="${style[1].replace(/;?\s*$/, ';')}${css}"` +
+      tag.slice(style.index + style[0].length)
+    : tag.slice(0, -1) + ` style="${css}">`
+  return next + html.slice(tag.length)
+}
+
+/**
+ * Margins pinned to the measured ones. Some margins depend on the neighbours
+ * (contextual spacing, auto spacing of the first paragraph), and a spacer next to
+ * the block is not the neighbour it was measured beside.
+ */
+function pinCloneMargins(html: string, pin: { mt?: number; mb?: number }): string {
+  return addCloneStyle(
+    html,
+    (pin.mt === undefined ? '' : `margin-top:${pin.mt}px !important;`) +
+      (pin.mb === undefined ? '' : `margin-bottom:${pin.mb}px !important;`),
+  )
+}
+
+/**
+ * The value of the fallback `doc-ol` counter at each block (styles.css): a pruned
+ * clone lacks the items before its window, so it would count from its own start.
+ */
+export function orderedCounterValues(
+  kids: readonly { ordered: boolean; marker: boolean }[],
+): (number | null)[] {
+  let n = 0
+  let prevOrdered: boolean | null = null
+  return kids.map(({ ordered, marker }) => {
+    if (ordered) {
+      if (!marker) n++
+      if (prevOrdered === false) n = 1
+    }
+    prevOrdered = ordered
+    return ordered && !marker ? n : null
+  })
 }
 
 /**
@@ -527,34 +713,48 @@ function cloneBlockHtml(el: HTMLElement): string {
 
 /** pruned clone for one page window: blocks intersecting [from-pad, to+pad] verbatim, pruned runs as spacers */
 export function prunedCloneHtml(kids: CloneChild[], from: number, to: number): string {
-  const lo = from - CLONE_PRUNE_PAD
-  const hi = to + CLONE_PRUNE_PAD
-  const parts: string[] = []
-  let lastKept: CloneChild | null = null
-  let pruned = false
+  const kept: Array<{ c: CloneChild; pin: { mt?: number; mb?: number }; spacer?: number }> = []
+  /** margin edge the flow has reached */
+  let base = 0
+  /** the last kept block in the flow (floats and their margins advance nothing) */
+  let lastFlow: (typeof kept)[number] | undefined
+  // set by a pruned run and held until a block with a box is placed: the margins
+  // around a zero-height marker collapse through it, so a marker anchors only itself
+  let anchor = false
   for (const c of kids) {
-    if (!c.zero && (c.vBottom <= lo || c.vTop >= hi)) {
-      pruned = true
+    const pad = c.plain ? CLONE_PRUNE_PAD_PLAIN : CLONE_PRUNE_PAD
+    if (!c.zero && (c.vBottom <= from - pad || c.vTop >= to + pad)) {
+      anchor = true
       continue
     }
-    if (pruned) {
-      // spacer replaces the pruned run; its height re-derives the next block's
-      // border-box top from the previous kept block's margin edge (spacers
-      // suppress margin collapse, so both adjacent margins apply in full)
-      const base = lastKept ? lastKept.vBottom + lastKept.mb : 0
-      const h = Math.max(0, c.vTop - c.mt - base)
-      parts.push(
-        `<div class="pv-prune-spacer" style="margin:0;border:0;padding:0;height:${h}px"></div>`,
-      )
-      pruned = false
+    const item: (typeof kept)[number] = { c, pin: {} }
+    if (anchor) {
+      // the spacer alone puts the block's border box at its measured top (spacers
+      // suppress margin collapse); a float keeps its margin, which is its own
+      const gap = c.vTop - (c.floated ? usedLength(c.mt) : 0) - base
+      item.spacer = exactLength(gap)
+      item.pin.mt = c.floated ? c.mt : Math.min(0, gap)
+      if (lastFlow) lastFlow.pin.mb = lastFlow.c.mb
+      base += Math.max(0, gap)
+      if (!c.zero && !c.floated) anchor = false
     }
-    parts.push(c.html)
+    kept.push(item)
+    if (c.floated) continue
     // zero-height markers anchor positions too: skipping them here made every
     // following marker's spacer re-span the full distance from the last real
     // block, inflating the clone flow (blank pages past the drift)
-    lastKept = c
+    base = c.vBottom + usedLength(c.mb)
+    lastFlow = item
   }
-  return parts.join('')
+  return kept
+    .map(
+      ({ c, pin, spacer }) =>
+        (spacer === undefined
+          ? ''
+          : `<div class="pv-prune-spacer" style="display:flow-root;margin:0;border:0;padding:0;height:${spacer}px"></div>`) +
+        pinCloneMargins(c.rows ? prunedRowsHtml(c.rows, from, to) : c.html, pin),
+    )
+    .join('')
 }
 
 /**
@@ -944,6 +1144,23 @@ export function PaginationPreview({
   const [html, setHtml] = useState('')
   /** non-null = pruned-clone mode (large documents): per-page windows instead of full clones */
   const [cloneKids, setCloneKids] = useState<CloneChild[] | null>(null)
+  // React re-assigns innerHTML whenever the {__html} object changes identity, not
+  // its string: a fresh object per render re-parsed and re-laid-out every page on
+  // each App re-render (16 times over one 110-page export)
+  const cloneMarkup = useMemo(() => {
+    const whole = { __html: html }
+    const windows = new Map<string, { __html: string }>()
+    return (from: number, to: number): { __html: string } => {
+      if (!cloneKids) return whole
+      const key = `${from}:${to}`
+      let markup = windows.get(key)
+      if (!markup) {
+        markup = { __html: prunedCloneHtml(cloneKids, from, to) }
+        windows.set(key, markup)
+      }
+      return markup
+    }
+  }, [html, cloneKids])
   const [cellPageBoxes, setCellPageBoxes] = useState<CellPageBox[]>([])
   /** Live section list: a section whose break block was deleted (unsaved) merges into the next, matching the canvas */
   const [secs, setSecs] = useState<SectionInfo[]>(sections)
@@ -1322,9 +1539,19 @@ export function PaginationPreview({
       // budget, snapshot per-block geometry and render pruned windows instead.
       const kidEls = Array.from(pm.children) as HTMLElement[]
       setCellPageBoxes(collectCellPageBoxes(pm))
-      if (shouldPruneClones(computed.length, kidEls.length, pm.getElementsByTagName('*').length)) {
+      if (shouldPruneClones(computed.length, pm.getElementsByTagName('*').length)) {
         const metas: CloneChild[] = []
         let gapAccum = 0
+        const flowKids = kidEls.filter(
+          (el) => !el.matches('.page-gap, .page-float-host, .page-float-carry'),
+        )
+        const counters = orderedCounterValues(
+          flowKids.map((el) => ({
+            ordered: el.classList.contains('doc-li-ordered'),
+            marker: el.hasAttribute('data-marker'),
+          })),
+        )
+        const counterOf = new Map(flowKids.map((el, k) => [el, counters[k]]))
         for (const el of kidEls) {
           const rect = el.getBoundingClientRect()
           if (el.classList.contains('page-gap') || el.classList.contains('page-float-host')) {
@@ -1344,13 +1571,28 @@ export function PaginationPreview({
               el.classList.contains('doc-table-float-right')) &&
             !el.classList.contains('doc-table-float-flow')
           if (!cssFloat) gapAccum += innerGap
+          const counter = counterOf.get(el)
+          const rows = cs.float === 'none' ? cloneRowsOf(el, vTop) : undefined
           metas.push({
-            html: cloneBlockHtml(el),
+            html:
+              counter == null
+                ? cloneBlockHtml(el)
+                : addCloneStyle(cloneBlockHtml(el), `counter-set:doc-ol ${counter} !important;`),
             vTop,
             vBottom: vTop + h,
             mt: parseFloat(cs.marginTop) || 0,
             mb: parseFloat(cs.marginBottom) || 0,
             zero: rect.height <= 0,
+            ...(cs.float !== 'none' ? { floated: true } : {}),
+            // a relative offset is the line lead's few pixels (styles.css)
+            ...((cs.position === 'static' ||
+              (cs.position === 'relative' && Math.abs(parseFloat(cs.top) || 0) < 50)) &&
+            cs.transform === 'none' &&
+            !el.matches(REACHING_OUT) &&
+            !el.querySelector(REACHING_OUT)
+              ? { plain: true }
+              : {}),
+            ...(rows ? { rows } : {}),
           })
         }
         setCloneKids(metas)
@@ -1712,15 +1954,10 @@ export function PaginationPreview({
                     >
                       <div
                         className="doc-page pv-content"
-                        dangerouslySetInnerHTML={{
-                          __html: cloneKids
-                            ? prunedCloneHtml(
-                                cloneKids,
-                                slice.repeatHeader.top,
-                                slice.repeatHeader.top + slice.repeatHeader.height,
-                              )
-                            : html,
-                        }}
+                        dangerouslySetInnerHTML={cloneMarkup(
+                          slice.repeatHeader.top,
+                          slice.repeatHeader.top + slice.repeatHeader.height,
+                        )}
                       />
                     </div>
                   </div>
@@ -1790,15 +2027,10 @@ export function PaginationPreview({
                                   >
                                     <div
                                       className="doc-page pv-content"
-                                      dangerouslySetInnerHTML={{
-                                        __html: cloneKids
-                                          ? prunedCloneHtml(
-                                              cloneKids,
-                                              col.repeatHeader.top,
-                                              col.repeatHeader.top + col.repeatHeader.height,
-                                            )
-                                          : html,
-                                      }}
+                                      dangerouslySetInnerHTML={cloneMarkup(
+                                        col.repeatHeader.top,
+                                        col.repeatHeader.top + col.repeatHeader.height,
+                                      )}
                                     />
                                   </div>
                                 </div>
@@ -1819,15 +2051,10 @@ export function PaginationPreview({
                                 >
                                   <div
                                     className="doc-page pv-content"
-                                    dangerouslySetInnerHTML={{
-                                      __html: cloneKids
-                                        ? prunedCloneHtml(
-                                            cloneKids,
-                                            col.start,
-                                            tailWindow ? col.start + region.height : col.end,
-                                          )
-                                        : html,
-                                    }}
+                                    dangerouslySetInnerHTML={cloneMarkup(
+                                      col.start,
+                                      tailWindow ? col.start + region.height : col.end,
+                                    )}
                                   />
                                 </div>
                               </div>
@@ -1870,16 +2097,11 @@ export function PaginationPreview({
                     >
                       <div
                         className="doc-page pv-content"
-                        dangerouslySetInnerHTML={{
-                          __html: cloneKids
-                            ? prunedCloneHtml(
-                                cloneKids,
-                                slice.start,
-                                // last page opens its clip to full capacity; the window must cover it
-                                i === slices.length - 1 ? slice.start + contentH : slice.end,
-                              )
-                            : html,
-                        }}
+                        dangerouslySetInnerHTML={cloneMarkup(
+                          slice.start,
+                          // last page opens its clip to full capacity; the window must cover it
+                          i === slices.length - 1 ? slice.start + contentH : slice.end,
+                        )}
                       />
                     </div>
                   </div>

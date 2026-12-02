@@ -606,6 +606,13 @@ export const pt = {
   appSavingEdits: 'Salvando {count} edição(ões)…',
   appSaveCanceled: 'Salvamento cancelado.',
   appSaved: 'Salvo.',
+  appEditWhileSaving: 'Salvando. Tente de novo quando terminar.',
+  appTypedWhileSaving: 'As células digitadas durante o salvamento ainda não foram salvas.',
+  appChangeWhileSavingLost:
+    'Uma alteração feita durante o salvamento não foi mantida. Faça-a novamente.',
+  appSaveOtherWorkbook:
+    'Este salvamento era de uma pasta de trabalho que não está mais aberta, por isso foi cancelado.',
+  appPictureSheetGone: 'A planilha em que a imagem foi solta não existe mais.',
   appSaveFailed: 'Não foi possível salvar a pasta de trabalho.',
   appCfRuleUnsaveable:
     'Esta regra de formatação condicional não pode ser salva em xlsx — use outro tipo de regra.',

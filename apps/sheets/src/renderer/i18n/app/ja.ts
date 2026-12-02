@@ -602,6 +602,11 @@ export const ja = {
   appSavingEdits: '{count} 件の編集を保存中…',
   appSaveCanceled: '保存をキャンセルしました。',
   appSaved: '保存しました。',
+  appEditWhileSaving: '保存中です。終わってからもう一度お試しください。',
+  appTypedWhileSaving: '保存中に入力したセルはまだ保存されていません。',
+  appChangeWhileSavingLost: '保存中に行った変更を残せませんでした。もう一度行ってください。',
+  appSaveOtherWorkbook: 'この保存はもう開いていないブックのものなので、取り消しました。',
+  appPictureSheetGone: '画像をドロップしたシートはもうありません。',
   appSaveFailed: 'ブックを保存できません。',
   appCfRuleUnsaveable:
     'この条件付き書式ルールは xlsx に保存できません — 別のルールの種類をお使いください。',

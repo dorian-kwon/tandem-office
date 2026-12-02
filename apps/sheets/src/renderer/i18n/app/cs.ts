@@ -570,6 +570,11 @@ export const cs = {
   appSavingEdits: 'Ukládá se {count} úprav…',
   appSaveCanceled: 'Ukládání zrušeno.',
   appSaved: 'Uloženo.',
+  appEditWhileSaving: 'Probíhá ukládání. Zkuste to znovu, až skončí.',
+  appTypedWhileSaving: 'Buňky zadané během ukládání ještě nejsou uložené.',
+  appChangeWhileSavingLost: 'Změna provedená během ukládání se nezachovala. Proveďte ji znovu.',
+  appSaveOtherWorkbook: 'Toto uložení patřilo sešitu, který už není otevřený, a bylo zrušeno.',
+  appPictureSheetGone: 'List, na který byl obrázek přetažen, už neexistuje.',
   appSaveFailed: 'Sešit nelze uložit.',
   appCfRuleUnsaveable:
     'Toto pravidlo podmíněného formátování nelze uložit do xlsx — přepněte na jiný typ pravidla.',

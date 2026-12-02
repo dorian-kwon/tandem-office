@@ -76,6 +76,48 @@ describe('mcp bridge apply_ops validation', () => {
     const reply = reportMcpResult.mock.calls[0]![0] as { ok: boolean }
     expect(reply.ok).toBe(true)
   })
+
+  it('waits for a save before it resolves the sheet, and fails when the workbook is gone', async () => {
+    let end: (error?: Error) => void = () => {}
+    let saving: Promise<void> | undefined
+    const save = (): void => {
+      saving = new Promise((resolve, reject) => {
+        end = (error) => {
+          saving = undefined
+          if (error) reject(error)
+          else resolve()
+        }
+      })
+    }
+    let id = 'new-1'
+    const applyOpsFn = vi.fn().mockResolvedValue({ ok: true })
+    installSheetsMcpBridge(
+      bridgeWith({
+        editable: () => saving,
+        sheets: () => [{ id, name: 'Added' }],
+        applyOps: applyOpsFn,
+      }),
+    )
+    const payload = { ops: [{ op: 'set_cell', sheet: 'Added', address: 'A1', value: 'x' }] }
+    save()
+    commandListener!({ requestId: 3, command: 'apply_ops', payload })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(applyOpsFn).not.toHaveBeenCalled()
+    id = 'sheet-2'
+    end()
+    await vi.waitFor(() => expect(applyOpsFn).toHaveBeenCalledTimes(1))
+    expect(applyOpsFn.mock.calls[0]![0]).toMatchObject([{ sheetId: 'sheet-2' }])
+    save()
+    commandListener!({ requestId: 4, command: 'apply_ops', payload })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    end(new Error('another workbook'))
+    await vi.waitFor(() => expect(reportMcpResult).toHaveBeenCalledTimes(2))
+    expect(reportMcpResult.mock.calls[1]![0]).toMatchObject({
+      ok: false,
+      error: 'another workbook',
+    })
+    expect(applyOpsFn).toHaveBeenCalledTimes(1)
+  })
 })
 
 it('keeps queued MCP edits busy through apply and the final save response', async () => {

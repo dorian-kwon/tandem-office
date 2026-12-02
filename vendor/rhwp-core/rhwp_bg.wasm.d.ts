@@ -303,6 +303,7 @@ export const hwpdocument_getParaPropertiesInFootnote: (a: number, b: number, c: 
 export const hwpdocument_getParaPropertiesInHf: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const hwpdocument_getParaShapeSet: (a: number, b: number, c: number) => [number, number];
 export const hwpdocument_getParagraphCount: (a: number, b: number) => [number, number, number];
+export const hwpdocument_getParagraphHeadText: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const hwpdocument_getParagraphLength: (a: number, b: number, c: number) => [number, number, number];
 export const hwpdocument_getPdfImportDiagnostics: (a: number) => [number, number];
 export const hwpdocument_getPdfImportPolicy: () => [number, number];
@@ -430,6 +431,7 @@ export const hwpdocument_moveControlAt: (a: number, b: number, c: number, d: num
 export const hwpdocument_moveInlineControl: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const hwpdocument_moveLineEndpoint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
 export const hwpdocument_moveLineEndpointEx: (a: number, b: number, c: number) => [number, number, number, number];
+export const hwpdocument_moveStyle: (a: number, b: number, c: number) => number;
 export const hwpdocument_moveTableOffset: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const hwpdocument_moveVertical: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
 export const hwpdocument_moveVerticalByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];

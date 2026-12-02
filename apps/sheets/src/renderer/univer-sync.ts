@@ -195,6 +195,7 @@ import { isManualCalculation } from './calc-options'
 import { noteFormulaStreamChunk, requestFullRecalcAfterStream } from './formula-stream-hold'
 import { SharedFormulaLookup, indexedFormulas } from './shared-formula-index'
 import { threadStore } from './threaded-comments'
+import { stopsByDefault } from './data-validation-defaults'
 
 export const MINIMUM_SHEET_ROW_COUNT = 1000
 
@@ -4611,6 +4612,58 @@ export function applyJournalOverlay(
   }
 }
 
+/// Shows the journal's cells outside the file's data: streaming and the full
+/// load install the file's own rows and columns only, so cells carried over a
+/// save's reopen would stay blank there. Everything inside arrives with its
+/// range (applyJournalOverlay).
+export function showJournalBeyondData(runtime: UniverRuntime, state: LazyWorkbookState): void {
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  if (!workbook) return
+  for (const [sheetId, entries] of state.editJournal.cells) {
+    const sheet = lazySheetMeta(state, sheetId)
+    const worksheet = workbook.getSheetBySheetId(sheetId)
+    if (!sheet || !worksheet) continue
+    const beyond = [...entries].filter(
+      ([, entry]) => entry.row >= sheet.rowCount || entry.column >= sheet.columnCount,
+    )
+    if (beyond.length === 0) continue
+    const endRow = beyond.reduce((last, [, entry]) => Math.max(last, entry.row), 0)
+    const endColumn = beyond.reduce((last, [, entry]) => Math.max(last, entry.column), 0)
+    const target = { unitId: workbook.getId(), subUnitId: sheetId }
+    // The grid may have grown while scrolling (grid-growth.ts); the mutations
+    // leave the undo stack alone.
+    if (endRow >= worksheet.getMaxRows()) {
+      runtime.univerAPI.syncExecuteCommand('sheet.mutation.set-worksheet-row-count', {
+        ...target,
+        rowCount: endRow + 1,
+      })
+    }
+    if (endColumn >= worksheet.getMaxColumns()) {
+      runtime.univerAPI.syncExecuteCommand('sheet.mutation.set-worksheet-column-count', {
+        ...target,
+        columnCount: endColumn + 1,
+      })
+    }
+    const suppressed = journalSuppression.active
+    journalSuppression.active = true
+    try {
+      keepActiveSheet(worksheet, () =>
+        applyJournalOverlay(
+          worksheet,
+          {
+            ...state.editJournal,
+            cells: new Map([[sheetId, new Map(beyond)]]),
+            bulkConstantFills: new Map(),
+          },
+          { startRow: 0, endRow, startColumn: 0, endColumn },
+        ),
+      )
+    } finally {
+      journalSuppression.active = suppressed
+    }
+  }
+}
+
 /// Formulas that use defined names (or external refs) recalculate as #NAME?
 /// or blank while the engine races the name installation on open — Excel
 /// shows the cached value instantly. Keep such cells cache-only (the formula
@@ -7148,7 +7201,7 @@ const DV_ERROR_STYLES: Record<string, number> = { stop: 1, warning: 2, informati
 /// model is the wire format for the declarative save, so install fidelity IS
 /// save fidelity. Only called once indexing completes; marking the sheet even
 /// when it has no rules unlocks DV editing (the gate above).
-function applyDataValidations(
+export function applyDataValidations(
   runtime: UniverRuntime,
   state: LazyWorkbookState,
   sheetId: string,
@@ -7214,7 +7267,20 @@ export function toUniverDvRule(
   } else if (type === 'custom' && formula1 !== undefined) {
     formula1 = `=${formula1.replace(/^=/, '')}`
   }
-  const errorStyle = rule.errorStyle === undefined ? undefined : DV_ERROR_STYLES[rule.errorStyle]
+  // Excel leaves out attributes holding their default: operator "between"
+  // and errorStyle "stop". Univer reads a missing operator as "any value of
+  // the type" and a missing errorStyle as "never refuse", so a file's whole
+  // number rule 1..10 let 999 through. The save writes neither default back.
+  const operator =
+    rule.operator ??
+    (['whole', 'decimal', 'date', 'time', 'textLength'].includes(type) ? 'between' : undefined)
+  const errorStyleName =
+    rule.errorStyle ?? (stopsByDefault(type, operator, rule.formulas, file) ? 'stop' : undefined)
+  // Excel refuses nothing while the rule's error alert is off.
+  const errorStyle =
+    errorStyleName === undefined || (errorStyleName === 'stop' && !rule.showErrorMessage)
+      ? undefined
+      : DV_ERROR_STYLES[errorStyleName]
   return {
     uid,
     type,
@@ -7225,7 +7291,7 @@ export function toUniverDvRule(
       endColumn: area.endColumn,
     })),
     allowBlank: rule.allowBlank,
-    ...(rule.operator === undefined ? {} : { operator: rule.operator }),
+    ...(operator === undefined ? {} : { operator }),
     ...(formula1 === undefined ? {} : { formula1 }),
     // Univer overloads a list rule's formula2 as its per-item color list;
     // file list rules may carry a junk formula2 (LibreOffice writes "0"),
@@ -7260,7 +7326,8 @@ function trimListItems(items: string): string {
     .join(',')
 }
 
-type DvListSourceContext = Pick<WorkbookFile, 'definedNames' | 'sheets'>
+type DvListSourceContext = Pick<WorkbookFile, 'definedNames' | 'sheets'> &
+  Partial<Pick<WorkbookFile, 'date1904'>>
 
 /// A list source that is a structured reference (`tblStaff[NAME]`) or a
 /// defined name aliasing one: Univer's engine has neither, so rewrite it to

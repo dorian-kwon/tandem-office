@@ -7,6 +7,7 @@
 //! best-effort — a stream that refuses to parse yields empty collections, and
 //! the conversion keeps the cell data calamine already read.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -27,6 +28,8 @@ pub(crate) struct XlsSheetBinary {
     /// XF index of every cell record, blanks included — a bordered empty
     /// cell exists in the file only through its format.
     pub(crate) cell_styles: Vec<(u16, u16, u16)>,
+    /// Non-shared PtgExp records, whose cached array results the importer keeps.
+    pub(crate) cached_formula_cells: HashSet<(u32, u32)>,
     /// (row, height in twips, set by hand) for every row the file describes;
     /// the flag separates heights someone chose from the sheet's default
     /// echoed back, and only the former are worth writing to the conversion.
@@ -127,6 +130,7 @@ fn walk(data: &[u8]) -> XlsBinary {
             col_styles: Vec::new(),
             row_styles: Vec::new(),
             cell_styles: Vec::new(),
+            cached_formula_cells: HashSet::new(),
             row_heights: Vec::new(),
             default_row_twips: None,
             drawing: None,
@@ -215,6 +219,17 @@ fn walk(data: &[u8]) -> XlsBinary {
                     let col = u16::from_le_bytes([bytes[2], bytes[3]]);
                     let ixfe = u16::from_le_bytes([bytes[4], bytes[5]]);
                     sheets[sheet].cell_styles.push((row, col, ixfe));
+                    // A BIFF8 FORMULA's fShrFmla flag distinguishes shared
+                    // formulas from array cells that also point at a PtgExp anchor.
+                    if record.id == 0x0006
+                        && bytes.len() >= 27
+                        && bytes[14] & 0x08 == 0
+                        && bytes[20..23] == [5, 0, 0x01]
+                    {
+                        sheets[sheet]
+                            .cached_formula_cells
+                            .insert((u32::from(row), u32::from(col)));
+                    }
                 }
                 // MULBLANK: rw, colFirst, ixfe per column, colLast
                 0x00BE if record.len >= 8 => {

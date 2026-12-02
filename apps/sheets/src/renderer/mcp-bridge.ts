@@ -40,6 +40,8 @@ export interface McpSheetHandlers {
   sheets: () => readonly SheetRef[]
   /** apply a workbook DSL batch (planFromOps + applyChangePlan) */
   applyOps: (ops: WorkbookOperation[], dryRun: boolean, translation?: boolean) => Promise<unknown>
+  /** while a save runs: resolves at its end, rejects when the workbook is gone by then */
+  editable?: () => Promise<void> | undefined
   /** bring a sheet (and optionally a cell) into view before/after an edit */
   focusSheet: (sheetId: string, address?: string) => void
   /** save to an explicit absolute path (dialog-free) */
@@ -160,6 +162,12 @@ export function installSheetsMcpBridge(handlers: McpSheetHandlers): () => void {
           if (ops.length === 0) {
             reply(false, undefined, 'ops must be a non-empty array')
             return
+          }
+          // Before the names are resolved: a save's reopen can change sheet ids.
+          if (payload.dryRun !== true) {
+            for (let saving = handlers.editable?.(); saving; saving = handlers.editable?.()) {
+              await saving
+            }
           }
           // Worksheet names are the stable reference (the CLI's vocabulary);
           // ids remain accepted. Resolved here, in the renderer, because only

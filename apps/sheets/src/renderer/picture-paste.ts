@@ -125,3 +125,24 @@ export function installPictureTransfer(
     gridHost.removeEventListener('drop', onDrop, true)
   }
 }
+
+export function readAsDataUrl(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(file)
+  })
+}
+
+/// The picture's own size, so a photograph keeps its proportions (480 x 320
+/// when it cannot be read).
+export function measureImage(dataUrl: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () =>
+      resolve({ width: image.naturalWidth || 480, height: image.naturalHeight || 320 })
+    image.onerror = () => resolve({ width: 480, height: 320 })
+    image.src = dataUrl
+  })
+}

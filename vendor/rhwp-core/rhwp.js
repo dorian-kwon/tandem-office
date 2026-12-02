@@ -6789,6 +6789,38 @@ export class HwpDocument {
         return ret[0] >>> 0;
     }
     /**
+     * 번호·개요 문단 앞에 그려지는 번호 문자열(예: `1.`, `가.`, `①`)을 반환한다.
+     *
+     * 쪽 나누기가 문서 순서로 정해 둔 값(`Paragraph::numbering_marker`)을 그대로 읽으므로
+     * 쪽 화면에 그려지는 번호와 같다. 번호·개요 문단이 아니거나 아직 정해지지 않았으면
+     * 빈 문자열이다. 글머리표는 돌려주지 않는다(`getBulletList`로 문자를 얻는다).
+     * `path_json`이 `[]`이면 본문 문단 `para_idx`, 아니면 그 경로의 칸·글상자 문단이다.
+     * @param {number} section_idx
+     * @param {number} para_idx
+     * @param {string} path_json
+     * @returns {string}
+     */
+    getParagraphHeadText(section_idx, para_idx, path_json) {
+        let deferred3_0;
+        let deferred3_1;
+        try {
+            const ptr0 = passStringToWasm0(path_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_getParagraphHeadText(this.__wbg_ptr, section_idx, para_idx, ptr0, len0);
+            var ptr2 = ret[0];
+            var len2 = ret[1];
+            if (ret[3]) {
+                ptr2 = 0; len2 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred3_0 = ptr2;
+            deferred3_1 = len2;
+            return getStringFromWasm0(ptr2, len2);
+        } finally {
+            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+        }
+    }
+    /**
      * 문단의 글자 수(char 개수)를 반환한다.
      * @param {number} section_idx
      * @param {number} para_idx
@@ -10078,6 +10110,24 @@ export class HwpDocument {
         } finally {
             wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
         }
+    }
+    /**
+     * [ieum] 스타일을 목록의 다른 자리로 옮긴다(한컴 스타일 창의 한 줄 위로/아래로).
+     *
+     * `from`의 스타일을 빼서 `to` 자리에 넣는다. 그 사이의 스타일은 한 칸씩 밀리고, 옮겨진
+     * 번호를 가리키던 모든 참조(문단·덧말·바탕쪽·메모·다른 스타일의 다음 스타일)를 함께 고친다.
+     * 스타일의 이름과 모양, 그 스타일을 쓰는 문단의 모양은 바뀌지 않는다. 바뀌는 것은 번호뿐이다.
+     *
+     * 바탕글(0번)은 옮기지 않고 그 자리로도 옮기지 않는다. 지운 스타일의 문단이 0번으로 가기
+     * 때문이다. 문단은 스타일 번호를 1바이트로 저장하므로 256개를 넘긴 목록도 옮기지 않는다.
+     * 반환값: 옮겼으면(또는 이미 그 자리면) true, 번호가 범위를 벗어나면 false.
+     * @param {number} from
+     * @param {number} to
+     * @returns {boolean}
+     */
+    moveStyle(from, to) {
+        const ret = wasm.hwpdocument_moveStyle(this.__wbg_ptr, from, to);
+        return ret !== 0;
     }
     /**
      * 표의 위치 오프셋(vertical_offset, horizontal_offset)을 이동한다.

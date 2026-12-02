@@ -560,6 +560,12 @@ export const vi = {
   appSavingEdits: 'Đang lưu {count} chỉnh sửa…',
   appSaveCanceled: 'Đã hủy lưu.',
   appSaved: 'Đã lưu.',
+  appEditWhileSaving: 'Đang lưu. Hãy thử lại khi xong.',
+  appTypedWhileSaving: 'Các ô nhập trong khi lưu vẫn chưa được lưu.',
+  appChangeWhileSavingLost:
+    'Một thay đổi trong khi lưu không được giữ lại. Vui lòng thực hiện lại.',
+  appSaveOtherWorkbook: 'Lần lưu này dành cho một sổ làm việc không còn mở nên đã bị hủy.',
+  appPictureSheetGone: 'Trang tính nơi thả ảnh không còn tồn tại.',
   appSaveFailed: 'Không thể lưu sổ làm việc.',
   appCfRuleUnsaveable:
     'Quy tắc định dạng có điều kiện này không thể lưu vào xlsx — hãy chuyển sang loại quy tắc khác.',

@@ -88,6 +88,9 @@ export class ThreadStore {
   private author = FALLBACK_AUTHOR
   /// Called with the sheet id after every edit (journal marking).
   onChange: ((sheetId: string) => void) | null = null
+  /// Runs a change of the pane: at once, or after the save under way, whose
+  /// reopen reloads this store from the file.
+  schedule: (sheetId: string, change: () => void) => void = (_sheetId, change) => change()
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener)
@@ -143,8 +146,10 @@ export class ThreadStore {
       text,
       replies: [],
     }
-    this.sheet(sheetId).set(cellKey(row, column), thread)
-    this.bump(sheetId)
+    this.schedule(sheetId, () => {
+      this.sheet(sheetId).set(cellKey(row, column), thread)
+      this.bump(sheetId)
+    })
     return thread
   }
 
@@ -190,12 +195,12 @@ export class ThreadStore {
   }
 
   remove(sheetId: string, row: number, column: number): CellThread | null {
-    const sheet = this.threads.get(sheetId)
     const key = cellKey(row, column)
-    const thread = sheet?.get(key) ?? null
-    if (!sheet || !thread) return null
-    sheet.delete(key)
-    this.bump(sheetId)
+    const thread = this.threads.get(sheetId)?.get(key) ?? null
+    if (!thread) return null
+    this.schedule(sheetId, () => {
+      if (this.threads.get(sheetId)?.delete(key)) this.bump(sheetId)
+    })
     return thread
   }
 
@@ -304,12 +309,14 @@ export class ThreadStore {
     column: number,
     change: (thread: CellThread) => CellThread,
   ): void {
-    const sheet = this.threads.get(sheetId)
-    const key = cellKey(row, column)
-    const thread = sheet?.get(key)
-    if (!sheet || !thread) return
-    sheet.set(key, change(thread))
-    this.bump(sheetId)
+    this.schedule(sheetId, () => {
+      const sheet = this.threads.get(sheetId)
+      const key = cellKey(row, column)
+      const thread = sheet?.get(key)
+      if (!sheet || !thread) return
+      sheet.set(key, change(thread))
+      this.bump(sheetId)
+    })
   }
 
   private sheet(sheetId: string): Map<string, CellThread> {

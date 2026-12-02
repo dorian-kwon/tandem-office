@@ -210,6 +210,7 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
                 Some(_) => SourceCell::Other,
             });
         }
+        let sheet_binary = binary.as_ref().and_then(|b| b.sheets.get(index));
         let formulas = workbook.worksheet_formula(name).ok();
         // A cell's entry is `Some` with the Excel spelling of its formula, or
         // `Some(None)` when the source had one the translation dropped.
@@ -221,6 +222,11 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
                     continue;
                 }
                 let position = (start_row + row as u32, start_col + column as u32);
+                // The XLS reader now expands array results too. Without their
+                // array range, emitting those as ordinary formulas changes the result.
+                if sheet_binary.is_some_and(|sheet| sheet.cached_formula_cells.contains(&position)) {
+                    continue;
+                }
                 if odf {
                     let translated = odf_formula::translate_with(formula, &odf_names);
                     if translated.is_none() {
@@ -254,7 +260,6 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
                     .collect()
             })
             .unwrap_or_default();
-        let sheet_binary = binary.as_ref().and_then(|b| b.sheets.get(index));
         let styles = binary.as_ref().map(|b| &b.styles);
         let mut odf_parts: Option<OdfSheetXml> = match (&formats, &mut odf_styles) {
             (Some(formats), Some(xlsx)) => Some(odf_sheet_parts::build(
@@ -1418,6 +1423,38 @@ mod tests {
         let mut content = Vec::new();
         entry.read_to_end(&mut content).unwrap();
         content
+    }
+
+    #[test]
+    fn preserves_shared_formulas_and_cached_array_results_from_xls() {
+        let fixture = Path::new("tests/fixtures/xls-formulas.xls");
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("converted.xlsx");
+        convert_to_xlsx(fixture, &target).unwrap();
+
+        let mut reopened = open_workbook_auto(&target).unwrap();
+        let formulas = reopened.worksheet_formula("Calculations").unwrap();
+        for (position, expected) in [
+            ((2, 1), "A3+$C$1"),
+            ((24, 1), "A25+$C$1"),
+            ((1, 3), "'Ref table'!E128"),
+            ((2, 3), "SUM('Ref table'!E128:E128)"),
+            ((3, 3), "IF(A2>=1,7,0)"),
+            ((4, 3), "IF(A2>1,7,0)"),
+        ] {
+            assert_eq!(formulas.get_value(position).map(String::as_str), Some(expected));
+        }
+
+        assert!(reopened.worksheet_formula("Array formulas").unwrap().is_empty());
+        let values = reopened.worksheet_range("Array formulas").unwrap();
+        for (position, expected) in [
+            ((0, 1), 2.0),
+            ((1, 1), 4.0),
+            ((2, 1), 6.0),
+            ((0, 3), 14.0),
+        ] {
+            assert_eq!(values.get_value(position), Some(&Data::Float(expected)));
+        }
     }
 
     #[test]

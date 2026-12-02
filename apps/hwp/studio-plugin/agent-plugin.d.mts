@@ -782,6 +782,7 @@ export type AgentReadPictureResult =
 export declare function withoutAiUndoHistory<T>(history: unknown, run: () => T): T
 
 export interface AgentPluginSurface {
+  savedCopiesAgree(): boolean
   invokeAi(method: string, args: unknown[], recordUndo: boolean, runId?: string): unknown
   foreignChanges(): number
   readText(): string

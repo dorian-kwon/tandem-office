@@ -304,6 +304,49 @@ describe('runSave', () => {
     expect(ed.notifySaved).not.toHaveBeenCalled()
   })
 
+  it('writes the HWP when only the edited layout has another page count', async () => {
+    const ed = editor({
+      exportHwpVerify: vi.fn(async () => ({
+        pageCountBefore: 3,
+        pageCountAfter: 2,
+        recovered: false,
+      })),
+      savedCopiesAgree: vi.fn(async () => true),
+    })
+    const host = api({ ok: true, path: 'C:/d/a.hwp', format: 'hwp' })
+    expect(await runSave(ed, host, 'save')).toEqual({ kind: 'saved', path: 'C:/d/a.hwp' })
+    expect(ed.savedCopiesAgree).toHaveBeenCalledOnce()
+    expect(host.abortSave).not.toHaveBeenCalled()
+  })
+
+  it('keeps refusing when the two written copies disagree or cannot be compared', async () => {
+    for (const savedCopiesAgree of [
+      vi.fn(async () => false),
+      vi.fn(async () => {
+        throw new Error('bridge')
+      }),
+    ]) {
+      const verify = { pageCountBefore: 3, pageCountAfter: 2, recovered: false }
+      const ed = editor({ exportHwpVerify: vi.fn(async () => verify), savedCopiesAgree })
+      const host = api({ ok: true, path: 'C:/d/a.hwp', format: 'hwp' })
+      expect(await runSave(ed, host, 'save')).toEqual({ kind: 'failed', reason: 'verify', verify })
+      expect(host.commitSave).not.toHaveBeenCalled()
+    }
+  })
+
+  it('does not compare copies when the check agrees on the pages or reloads nothing', async () => {
+    for (const verify of [
+      { pageCountBefore: 9, pageCountAfter: 9, recovered: false },
+      { pageCountBefore: 9, pageCountAfter: 0, recovered: false },
+    ]) {
+      const savedCopiesAgree = vi.fn(async () => true)
+      const ed = editor({ exportHwpVerify: vi.fn(async () => verify), savedCopiesAgree })
+      const host = api({ ok: true, path: 'C:/d/a.hwp', format: 'hwp' })
+      expect(await runSave(ed, host, 'save')).toMatchObject({ kind: 'failed', reason: 'verify' })
+      expect(savedCopiesAgree).not.toHaveBeenCalled()
+    }
+  })
+
   it('writes nothing when the engine could not reload its output at all', async () => {
     const ed = editor({
       exportHwpVerify: vi.fn(async () => ({

@@ -1,6 +1,6 @@
 {
   "name": "@rhwp/core",
-  "version": "0.9.1-ieum.40",
+  "version": "0.9.1-ieum.43",
   "description": "rhwp v0.9.1 HWP/HWPX engine (WebAssembly) rebuilt with the patches in ./patches",
   "private": true,
   "type": "module",
@@ -61,9 +61,14 @@
       "0059-list-object-captions.patch",
       "0060-body-wide-para-float-owner-column.patch",
       "0061-cell-picture-square-relayout.patch",
-      "0062-hwpx-reused-deflate-without-gzip-trailer.patch"
+      "0062-hwpx-reused-deflate-without-gzip-trailer.patch",
+      "0063-move-style.patch",
+      "0064-paragraph-head-text.patch",
+      "0065-picture-caption-paragraph-paths.patch",
+      "0066-cell-format-syncs-tac-host-row.patch",
+      "0067-edited-table-follows-text-and-size-down.patch"
     ],
     "wasmPack": "0.15.0",
-    "wasmSha256": "9d52c85b626783378e7462a90b7c09a05144ae6a16e338e66ffa17f615af6b6c"
+    "wasmSha256": "13e2bb00cfaf601ad68d9f70c5547f672b2e8a2886dae401f24b25775aee384d"
   }
 }

@@ -6,6 +6,7 @@ import { OdtGuardExtension } from './odt-guard'
 import { OcrHistoryKeysExtension } from './ocr-history-keys'
 import { AiHistoryGateExtension } from '../ai/ai-history-gate'
 import { odtLabelSrc } from '../odt-labels'
+import { noteTableStyle } from '../table-style-use'
 import type { ChainedCommands, RawCommands } from '@tiptap/core'
 import { TranslationUndoRedo as UndoRedo } from './translation-history'
 import { Gapcursor } from '@tiptap/extensions'
@@ -3498,7 +3499,10 @@ export const DocTable = Node.create({
   renderHTML({ node }) {
     const attrs: Record<string, string> = { class: 'doc-table' }
     if (node.attrs.docxIndex !== null) attrs['data-idx'] = String(node.attrs.docxIndex)
-    if (node.attrs.tblStyleId) attrs['data-tbl-style'] = String(node.attrs.tblStyleId)
+    if (node.attrs.tblStyleId) {
+      attrs['data-tbl-style'] = String(node.attrs.tblStyleId)
+      noteTableStyle(String(node.attrs.tblStyleId))
+    }
     const autoFit = node.attrs.tblAutoFit as 'contents' | 'window' | 'fixed'
     // Imported auto-layout tables may carry a display-only expanded width from
     // the fidelity pass. Keep that measured grid until the user explicitly

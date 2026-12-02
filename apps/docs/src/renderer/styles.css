@@ -11036,6 +11036,21 @@ body.docs-crop-active
     display: none !important;
   }
 
+  /* chunked export: display:none here would tear down and rebuild the covered
+     editor's layout on every print job, and its memory piled up (300 text pages:
+     3.9 GB against 2.7 GB). Parked out of the sheets it prints nothing either. */
+  .app.pv-exporting.pv-exporting > *:not(.pagination-preview) {
+    display: block !important;
+    content-visibility: hidden !important;
+    position: absolute !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+  }
+
   /* print fragmentation supports flex containers poorly; preview shells all degrade to plain blocks.
      The zoom mirrors the screen's device scale (print-zoom.ts): the job prints at
      the inverse scale, so font metrics round like the measured canvas did */

@@ -346,4 +346,17 @@ describe('document comparison (pictures, pending changes, ids)', () => {
     expect(summary.insertedParagraphs).toBe(1)
     expect(summary.deletedParagraphs).toBe(0)
   })
+
+  it('tracks run formatting differences across multi-run paragraphs unless ignoreFormatting is set', async () => {
+    const left =
+      '<w:p><w:r><w:t xml:space="preserve">Keep </w:t></w:r><w:r><w:t>styled</w:t></w:r><w:r><w:t xml:space="preserve"> word</w:t></w:r></w:p>'
+    const right =
+      '<w:p><w:r><w:t xml:space="preserve">Keep </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>styled</w:t></w:r><w:r><w:t xml:space="preserve"> word</w:t></w:r></w:p>'
+    const withFmt = await compare(left, right)
+    expect(withFmt.summary.changedParagraphs).toBe(1)
+    expect(withFmt.summary.deletions).toBe(1)
+    expect(withFmt.summary.insertions).toBe(1)
+    const withoutFmt = await compare(left, right, { ignore: ['formatting'] })
+    expect(withoutFmt.summary.unchangedParagraphs).toBe(1)
+  })
 })

@@ -1865,10 +1865,13 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       case 'merge-workbooks': {
         const runtime = ctx.univerRef.current
         if (!runtime) return
+        // a save waits for the merge (see VisualActionContext.runEdit)
+        const edits = ctx.visualContext()
         void mergeWorkbooksIntoCurrent({
           runtime,
           lazyWorkbookRef: ctx.lazyWorkbookRef,
           setMessage: ctx.setMessage,
+          ...(edits.runEdit ? { runEdit: edits.runEdit } : {}),
         })
         return
       }

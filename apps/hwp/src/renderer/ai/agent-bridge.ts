@@ -19,6 +19,7 @@ const METHODS = [
   'invokeAi',
   'foreignChanges',
   'readText',
+  'savedCopiesAgree',
   'listPictures',
   'readPicture',
   'documentProfile',

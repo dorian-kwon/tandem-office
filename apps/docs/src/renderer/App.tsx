@@ -276,6 +276,7 @@ import { saveUntilPersisted } from './save-until-persisted'
 import { SPELLCHECK_KEY, spellcheckEnabled } from './spellcheck-pref'
 import { cachedByDoc } from './doc-cache'
 import { useShallowStable, useStableCallbacks } from './use-stable'
+import { useDrawnDocCss } from './table-style-use'
 import { FindPanel } from './components/FindPanel'
 import { ZoomDialog } from './components/ZoomDialog'
 import type { PageLayout } from './editor/goto'
@@ -1195,7 +1196,8 @@ export function App() {
   useEffect(() => {
     setEditQueue([])
   }, [aiPanelKey])
-  const [docCss, setDocCss] = useState('')
+  const [fullDocCss, setDocCss] = useState('')
+  const docCss = useDrawnDocCss(fullDocCss)
   // Live CJK-ness of the body while editing; overrides docCss's --doc-line-factor
   const [liveDocCjk, setLiveDocCjk] = useState<boolean | null>(null)
   // header/footer push-down re-measures after the doc-scoped <style> elements

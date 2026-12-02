@@ -1,3 +1,4 @@
+import { savedCopiesAgree } from './save-readback.mjs'
 /**
  * The app's own plugin inside the rhwp-studio editor: the document operations
  * the AI panel needs, done on the editor's live document.
@@ -4895,6 +4896,8 @@ export const agentPlugin = {
       foreignChanges: () => foreign,
 
       /** The whole document as plain text, table cells included, in reading order. */
+      savedCopiesAgree: guarded(() => host.read((doc) => savedCopiesAgree(doc, doc.constructor))),
+
       readText: guarded(() => {
         text ??= host.read(textOf)
         return text
