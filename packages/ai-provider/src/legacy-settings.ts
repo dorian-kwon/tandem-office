@@ -12,6 +12,7 @@
  * rejects an unknown selection outright because a renderer sent it; a file on
  * disk gets the default instead.
  */
+import { OPENROUTER_FREE_MODELS } from './free-ai'
 import { AI_MEDIA_PROVIDERS, providerHasCapability, type MediaCapability } from './media'
 import {
   AI_PROVIDERS,
@@ -124,6 +125,10 @@ export function normalizeAiSettings(
     provider === 'auto' || AI_PROVIDERS.some((m) => m.id === provider)
       ? (provider as AiProviderSelection)
       : DEFAULT_AI_PROVIDER_SELECTION
+  const openrouter = resolved.providers.openrouter
+  const retiredFreeModel =
+    openrouter?.model === 'nvidia/nemotron-3-super-120b-a12b:free' ||
+    openrouter?.model === 'dots-studio/dots-3-note-preview:free'
   const fallback = defaultAiSettings()
   const readUrl = readUrlSettingsOf(resolved.readUrl)
   return {
@@ -136,6 +141,7 @@ export function normalizeAiSettings(
         resolved.providers,
         AI_PROVIDERS.map((m): AiProviderId => m.id),
       ),
+      ...(retiredFreeModel && { openrouter: { ...openrouter, model: OPENROUTER_FREE_MODELS[0] } }),
     },
     media: normalizeMedia(resolved.media ?? fallback.media!),
     search: normalizeSearch(resolved.search ?? fallback.search!),

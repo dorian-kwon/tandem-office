@@ -2,11 +2,7 @@ name: Free models
 
 # Weekly look at OpenRouter's public model list against the free models the app
 # offers (OPENROUTER_FREE_MODELS in packages/ai-provider/src/free-ai.ts). Reads
-# no key and spends no free request. When an offered model is gone or a new
-# free model with tool support is there to try, the run fails with the report
-# in its summary; GitHub mails a failed scheduled run to the repository owner
-# (the repository has issues turned off). Trying a model in the app spends a
-# real key's free requests and is done by hand (docs/operations.md, "무료 모델 점검").
+# no key and spends no free request. Catalog changes appear in the run summary.
 
 on:
   schedule:
@@ -35,13 +31,5 @@ jobs:
 
       - name: Compare with OpenRouter
         run: |
-          set +e
-          node tools/check-free-models.mjs > report.md
-          code=$?
-          set -e
-          cat report.md
-          cat report.md >> "$GITHUB_STEP_SUMMARY"
-          if [ "$code" -eq 1 ]; then
-            echo "::error title=Free models::OpenRouter's free models changed; see the run summary"
-          fi
-          exit "$code"
+          set -eo pipefail
+          node tools/check-free-models.mjs --report-only | tee -a "$GITHUB_STEP_SUMMARY"

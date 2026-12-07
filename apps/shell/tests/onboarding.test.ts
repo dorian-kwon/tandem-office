@@ -254,7 +254,7 @@ describe('Onboarding', () => {
     vi.stubGlobal('aiOffice', {
       getAiSettings: async () => ({
         providers: {
-          openrouter: { apiKey: 'sk-or-v1-x', model: 'nvidia/nemotron-3-super-120b-a12b:free' },
+          openrouter: { apiKey: 'sk-or-v1-x', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
         },
       }),
       onAiSettingsChanged: () => () => {},

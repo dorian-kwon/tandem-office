@@ -65,7 +65,7 @@ describe('aiProviderPickerGroups', () => {
     const settings = defaultAiSettings()
     settings.providers.openrouter = {
       apiKey: 'sk-or-v1-x',
-      model: 'nvidia/nemotron-3-super-120b-a12b:free',
+      model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
     }
     const group = aiProviderPickerGroups(settings, {}).find((g) => g.id === 'openrouter')
     expect(group?.models.length).toBeGreaterThan(0)

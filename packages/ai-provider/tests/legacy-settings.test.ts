@@ -290,3 +290,18 @@ describe('normalizeAiSettings', () => {
     expect(settings.provider).toBe('auto')
   })
 })
+
+it.each(['nvidia/nemotron-3-super-120b-a12b:free', 'dots-studio/dots-3-note-preview:free'])(
+  'moves the retired OpenRouter model %s to a supported free model',
+  (model) => {
+    const settings = normalizeAiSettings({
+      provider: 'openrouter',
+      providers: { openrouter: { model, apiKey: 'keep-key' } },
+    })
+    expect(settings.provider).toBe('openrouter')
+    expect(settings.providers.openrouter).toMatchObject({
+      model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+      apiKey: 'keep-key',
+    })
+  },
+)

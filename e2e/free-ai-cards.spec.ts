@@ -18,7 +18,7 @@ test('Settings › AI shows the free connections, and a seeded free connection a
     JSON.stringify({
       provider: 'openrouter',
       providers: {
-        openrouter: { apiKey: 'sk-or-v1-seeded', model: 'nvidia/nemotron-3-super-120b-a12b:free' },
+        openrouter: { apiKey: 'sk-or-v1-seeded', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
       },
       subscriptionNoticeSeen: true,
     }),

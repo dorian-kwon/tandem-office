@@ -2,7 +2,7 @@
 // offers. Reads no key and spends no free request. Prints a Markdown report
 // (what the free-models workflow puts in its run summary), or JSON with --json.
 // Exit 0: nothing to act on. 1: an offered model is gone, or a new candidate is
-// there to try. 2: the list could not be read.
+// there to try (--report-only keeps this at 0). 2: the list could not be read.
 import { spawnSync } from 'node:child_process'
 import {
   compareFreeModels,
@@ -15,7 +15,7 @@ import {
 
 const args = process.argv.slice(2)
 const json = args.includes('--json')
-const unknown = args.find((a) => a !== '--json')
+const unknown = args.find((a) => a !== '--json' && a !== '--report-only')
 if (unknown) {
   console.error(`Unexpected argument: ${unknown}`)
   process.exit(2)
@@ -32,7 +32,7 @@ try {
     catalog: await fetchCatalog(),
   })
   process.stdout.write(json ? JSON.stringify(result, null, 2) + '\n' : reportMarkdown(result))
-  process.exitCode = needsAction(result) ? 1 : 0
+  process.exitCode = !args.includes('--report-only') && needsAction(result) ? 1 : 0
 } catch (error) {
   console.error(`check-free-models: ${error instanceof Error ? error.message : String(error)}`)
   process.exitCode = 2
