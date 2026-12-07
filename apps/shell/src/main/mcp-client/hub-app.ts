@@ -1,5 +1,14 @@
 import { join } from 'node:path'
-import { app, ipcMain, net, safeStorage, shell, webContents, type BrowserWindow } from 'electron'
+import {
+  app,
+  ipcMain,
+  net,
+  safeStorage,
+  session,
+  shell,
+  webContents,
+  type BrowserWindow,
+} from 'electron'
 import { PRODUCT_NAME, type Lang } from '@genoffice/i18n'
 import { safeExternalUrl } from '@genoffice/electron-utils'
 import { MCP_SERVERS_CHANNELS } from '../../shared/mcp-servers-api'
@@ -7,14 +16,16 @@ import { createMcpHub, redirectSafeFetch, type McpHub } from './hub'
 import { registerMcpHubIpc } from './hub-ipc'
 import { createLocalMcpConnection } from './local'
 import { plannedLaunch } from './local-launch'
+import { createMcpNetworkFetch } from './network'
 import { createRemoteMcpConnection } from './remote'
 import { createMcpRuntimeKit, mcpRuntimesRoot } from './runtimes'
 import { safeStorageMcpCodec } from './secrets'
 import { createMcpServersStore, mcpServersFilePath } from './store'
+import { restoreMcpUrlSecrets } from './url-secrets'
 
 /**
  * The person's MCP servers in the running app: the hub with Electron behind
- * it (the OS cipher for secrets, `net.fetch` so the system proxy applies,
+ * it (the OS cipher for secrets, proxy-aware HTTPS and direct pinned HTTP,
  * the system browser for sign-in) and its channels. Called once the app is
  * ready; `stopAll` on the returned hub belongs to quitting.
  */
@@ -36,7 +47,10 @@ export function startMcpHub(deps: McpHubAppDeps): McpHub {
     mcpServersFilePath(userData),
     safeStorageMcpCodec(safeStorage),
   )
-  const fetch = redirectSafeFetch((url, init) => net.fetch(url, init))
+  const fetch = createMcpNetworkFetch(
+    redirectSafeFetch((url, init) => net.fetch(url, init)),
+    (url) => session.defaultSession.resolveProxy(url),
+  )
   const kit = createMcpRuntimeKit({
     runtimesRoot: mcpRuntimesRoot(userData),
     isRuntimeAllowed: (id) =>
@@ -63,7 +77,7 @@ export function startMcpHub(deps: McpHubAppDeps): McpHub {
       createRemoteMcpConnection({
         server: {
           name: server.name,
-          url: server.url,
+          url: restoreMcpUrlSecrets(server.url, server.urlQuerySecrets),
           transport: server.transport,
           headers: server.headers,
         },

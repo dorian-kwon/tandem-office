@@ -4249,6 +4249,31 @@ export class HwpDocument {
         }
     }
     /**
+     * 한 문단이 놓인 단 구역의 다단 설정을 JSON으로 반환한다 — 그 문단까지의 마지막
+     * 단 정의(다단 설정 나누기)를 따른다. 꼴은 `getColumnDef` 와 같다.
+     * @param {number} section_idx
+     * @param {number} para_idx
+     * @returns {string}
+     */
+    getColumnDefAt(section_idx, para_idx) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getColumnDefAt(this.__wbg_ptr, section_idx, para_idx);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * 덧말·글자 겹침 하나의 값(겹칠 글자는 친 글 그대로).
      * @param {number} sec
      * @param {number} para
@@ -6832,6 +6857,31 @@ export class HwpDocument {
             throw takeFromExternrefTable0(ret[1]);
         }
         return ret[0] >>> 0;
+    }
+    /**
+     * 본문 문단의 저장 줄(LINE_SEG)을 JSON 배열로 반환한다 — 읽기 전용 진단.
+     * `[{"textStart","vpos","lineHeight","lineSpacing","segmentWidth"}]`. 저장 줄이 없으면 `[]`.
+     * @param {number} section_idx
+     * @param {number} para_idx
+     * @returns {string}
+     */
+    getParagraphLineSegs(section_idx, para_idx) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getParagraphLineSegs(this.__wbg_ptr, section_idx, para_idx);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
     }
     /**
      * 가져온 PDF의 원본 쪽/출력 구역 대응·경고·임시 문단 정책을 JSON으로 반환한다.
@@ -12671,6 +12721,33 @@ export class HwpDocument {
         }
     }
     /**
+     * 다단 설정 나누기: 그 문단부터 단을 바꾼다 (`{"count","spacingHu","separator"?}`).
+     * @param {number} section_idx
+     * @param {number} para_idx
+     * @param {string} json
+     * @returns {string}
+     */
+    setColumnDefAt(section_idx, para_idx, json) {
+        let deferred3_0;
+        let deferred3_1;
+        try {
+            const ptr0 = passStringToWasm0(json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hwpdocument_setColumnDefAt(this.__wbg_ptr, section_idx, para_idx, ptr0, len0);
+            var ptr2 = ret[0];
+            var len2 = ret[1];
+            if (ret[3]) {
+                ptr2 = 0; len2 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred3_0 = ptr2;
+            deferred3_1 = len2;
+            return getStringFromWasm0(ptr2, len2);
+        } finally {
+            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+        }
+    }
+    /**
      * 단 구분선 설정 (`{"type":u8,"width":u8,"color":"#rrggbb"}`, type 0 = 선 없음)
      * @param {number} section_idx
      * @param {string} json
@@ -13677,6 +13754,15 @@ export class HwpDocument {
      */
     setShowTransparentBorders(enabled) {
         wasm.hwpdocument_setShowTransparentBorders(this.__wbg_ptr, enabled);
+    }
+    /**
+     * 저장한 바이트의 너비 없는 탭에 편집기가 잰 너비를 써 넣는 소비자라고 알린다.
+     * 켜면 본문과 표 칸에서 너비 없는 탭이 든 문단도 저장할 때 줄 캐시(HWP LINE_SEG,
+     * HWPX linesegarray)를 남긴다. 파일에는 실리지 않는다.
+     * @param {boolean} on
+     */
+    setTabWidthsFilledAfterSave(on) {
+        wasm.hwpdocument_setTabWidthsFilledAfterSave(this.__wbg_ptr, on);
     }
     /**
      * 칸들의 가로(세로) 시작·끝 좌표를 정하고 격자를 다시 매긴다 — 셀 너비·높이를 같게.

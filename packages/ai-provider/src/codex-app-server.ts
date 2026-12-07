@@ -254,10 +254,18 @@ export const CODEX_CONFIG_OVERRIDES: readonly string[] = [
   'web_search="disabled"',
 ]
 
-export function codexAppServerLaunchArgs(): string[] {
+/**
+ * Windows' default (elevated) sandbox rejects a profile without `:root` read access, so the
+ * restricted profile never applied there; the MXC sandbox takes it (engineering notes).
+ */
+const CODEX_WINDOWS_SANDBOX = 'windows.sandbox="mxc"'
+
+export function codexAppServerLaunchArgs(platform: NodeJS.Platform = process.platform): string[] {
+  const overrides = [...CODEX_CONFIG_OVERRIDES]
+  if (platform === 'win32') overrides.push(CODEX_WINDOWS_SANDBOX)
   return [
     'app-server',
-    ...CODEX_CONFIG_OVERRIDES.flatMap((override) => ['-c', override]),
+    ...overrides.flatMap((override) => ['-c', override]),
     '--listen',
     'stdio://',
   ]
@@ -811,7 +819,7 @@ const CODEX_PERMISSION_PROFILE = 'genoffice'
  * Codex keeps its own shell tool even when told not to use it, and the plain
  * read-only sandbox still lets that tool read the whole disk. A permission
  * profile confines reads to platform paths plus our temp dir. An explicit
- * `sandbox` would disable the profile, so it is only used in the fallback.
+ * `sandbox` would disable the profile, so only the Windows fallback uses it.
  */
 export function codexThreadStartParams(
   config: AiProviderConfig,
@@ -957,21 +965,35 @@ async function startThreadWithPermissions(
     if (activePermissionProfileId(profileResult) === CODEX_PERMISSION_PROFILE) {
       return threadIdFrom(profileResult)
     }
-  } catch {
-    // Older Codex builds reject the profile keys; fall through to the sandbox.
-    profileResult = undefined
+  } catch (error) {
+    if (error instanceof AiRunError) throw error
+    if (process.platform !== 'win32') throw codexPermissionProfileRequired()
+    // Windows can reject the profile when MXC is unavailable.
   }
-  // A user config.toml sandbox_mode or an older Codex ignored the profile. Discard
-  // that thread before falling back so it does not linger under looser permissions.
+  // Discard a thread whose permissions could not be confirmed before it receives any input.
   const abandoned = optionalThreadId(profileResult)
   if (abandoned) {
     await client.request('thread/delete', { threadId: abandoned }).catch(() => undefined)
   }
+  if (process.platform !== 'win32') throw codexPermissionProfileRequired()
   return threadIdFrom(
     await client.request(
       'thread/start',
       codexThreadStartParams(config, tempDir, 'read-only', mcpServers),
     ),
+  )
+}
+
+/**
+ * A chat turn needs the confirmed profile (decision 0216). On Windows a PC without the MXC
+ * sandbox cannot confirm it whatever its Codex version, so a chat there still falls back
+ * to the read-only sandbox rather than leaving Codex unusable.
+ */
+function codexPermissionProfileRequired(): AiRunError {
+  return new AiRunError(
+    'needs-update',
+    'Codex did not confirm the required permission profile. Update Codex and try again.',
+    { provider: 'codex' },
   )
 }
 

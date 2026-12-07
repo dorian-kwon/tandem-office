@@ -210,7 +210,13 @@ async function failure(promise: Promise<unknown>): Promise<unknown> {
   throw new Error('expected the run to fail')
 }
 
+const realPlatform = process.platform
+function onPlatform(platform: NodeJS.Platform): void {
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+}
+
 afterEach(() => {
+  onPlatform(realPlatform)
   shutdownCodexAppServers()
   restoreRuntime?.()
   restoreRuntime = undefined
@@ -253,6 +259,12 @@ describe('Codex app-server launch', () => {
     ])
     expect(sent).toContain(PRODUCT_NAME)
     expect(sent.toLowerCase()).not.toContain(UPSTREAM_PRODUCT_NAME.toLowerCase())
+  })
+
+  it('runs Codex in the MXC sandbox on Windows only', () => {
+    expect(codexAppServerLaunchArgs('win32')).toContain('windows.sandbox="mxc"')
+    expect(codexAppServerLaunchArgs('darwin')).not.toContain('windows.sandbox="mxc"')
+    expect(codexAppServerLaunchArgs('linux')).not.toContain('windows.sandbox="mxc"')
   })
 
   it('switches off what the user configuration would bring into the run', () => {
@@ -933,14 +945,57 @@ describe('Codex default model', () => {
     )
   })
 
-  it('names it in the read-only fallback thread too', async () => {
+  it.each([
+    { thread: { id: 'th-1' } },
+    { thread: { id: 'th-1' }, activePermissionProfile: null },
+    { thread: { id: 'th-1' }, activePermissionProfile: { id: ':read-only' } },
+  ])('blocks a chat when Codex does not confirm the requested profile (%j)', async (result) => {
+    onPlatform('linux')
+    const h = harness({ 'model/list': () => MODELS, 'thread/start': () => result })
+    await expect(stream(NO_MODEL, callbacks().cb)).rejects.toMatchObject({
+      kind: 'needs-update',
+      provider: 'codex',
+    })
+    const child = h.child()
+    expect(models(child, 'thread/start')).toEqual(['gpt-default'])
+    expect(child.paramsOf('thread/delete')).toEqual({ threadId: 'th-1' })
+    expect(child.methods()).not.toContain('turn/start')
+  })
+
+  it('blocks a chat when Codex rejects the permission profile request', async () => {
+    onPlatform('darwin')
+    const h = harness({
+      'thread/start': (params) => {
+        if (!(params as { sandbox?: string }).sandbox) {
+          throw { code: -32602, message: 'Invalid permission profile configuration' }
+        }
+        return { thread: { id: 'th-1' } }
+      },
+    })
+    await expect(run(callbacks().cb)).rejects.toMatchObject({
+      kind: 'needs-update',
+      provider: 'codex',
+    })
+    const child = h.child()
+    expect(sent(child, 'thread/start')).toHaveLength(1)
+    expect(child.methods()).not.toContain('turn/start')
+  })
+
+  it('falls back to the read-only sandbox on a Windows that cannot confirm the profile', async () => {
+    onPlatform('win32')
     const h = harness({
       'model/list': () => MODELS,
-      // the permission profile was not applied, so the thread is started again
+      // the profile request is answered without the profile; the fallback gets a thread
       'thread/start': () => ({ thread: { id: 'th-1' } }),
     })
-    await stream(NO_MODEL, callbacks().cb)
-    expect(models(h.child(), 'thread/start')).toEqual(['gpt-default', 'gpt-default'])
+    const { cb, deltas } = callbacks()
+    await stream(NO_MODEL, cb)
+    expect(deltas).toEqual(['hello'])
+    const child = h.child()
+    expect(child.paramsOf('thread/delete')).toEqual({ threadId: 'th-1' })
+    expect(sent(child, 'thread/start')[1]?.params).toMatchObject({ sandbox: 'read-only' })
+    expect(sent(child, 'thread/start')).toHaveLength(2)
+    expect(child.methods()).toContain('turn/start')
   })
 
   it('names it for a one-shot chat', async () => {

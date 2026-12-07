@@ -284,8 +284,11 @@ pub fn extract_file(
     };
 
     match ext.as_str() {
-        "docx" | "doc" => match docx::extract_docx(&mut zip, opts.max_chars) {
-            Ok(text) => Ok(finalize_ok(text, opts)),
+        "docx" | "doc" => match docx::extract_docx(&mut zip, opts.max_chars, &opts.redact_namespaces) {
+            Ok(Some(text)) => Ok(finalize_ok(text, opts)),
+            Ok(None) => Ok(ExtractResult::Fallback {
+                fallback_reason: FallbackReason::RedactionPresent,
+            }),
             Err(ZipGateError::Cancelled) => Err(()),
             Err(err) => Ok(ExtractResult::Rejected {
                 reject_code: err.reject_code(),
@@ -293,7 +296,10 @@ pub fn extract_file(
             }),
         },
         "xlsx" | "xlsm" => match xlsx::extract_xlsx(&mut zip, opts.max_chars, cancelled) {
-            Ok(text) => Ok(finalize_ok(text, opts)),
+            Ok(Some(text)) => Ok(finalize_ok(text, opts)),
+            Ok(None) => Ok(ExtractResult::Fallback {
+                fallback_reason: FallbackReason::RedactionPresent,
+            }),
             Err(ZipGateError::Cancelled) => Err(()),
             Err(err) => Ok(ExtractResult::Rejected {
                 reject_code: err.reject_code(),

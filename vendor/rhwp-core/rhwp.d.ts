@@ -920,6 +920,11 @@ export class HwpDocument {
      */
     getColumnDef(section_idx: number): string;
     /**
+     * 한 문단이 놓인 단 구역의 다단 설정을 JSON으로 반환한다 — 그 문단까지의 마지막
+     * 단 정의(다단 설정 나누기)를 따른다. 꼴은 `getColumnDef` 와 같다.
+     */
+    getColumnDefAt(section_idx: number, para_idx: number): string;
+    /**
      * 덧말·글자 겹침 하나의 값(겹칠 글자는 친 글 그대로).
      */
     getComposeControl(sec: number, para: number, ctrl_idx: number): string;
@@ -1448,6 +1453,11 @@ export class HwpDocument {
      * 문단의 글자 수(char 개수)를 반환한다.
      */
     getParagraphLength(section_idx: number, para_idx: number): number;
+    /**
+     * 본문 문단의 저장 줄(LINE_SEG)을 JSON 배열로 반환한다 — 읽기 전용 진단.
+     * `[{"textStart","vpos","lineHeight","lineSpacing","segmentWidth"}]`. 저장 줄이 없으면 `[]`.
+     */
+    getParagraphLineSegs(section_idx: number, para_idx: number): string;
     /**
      * 가져온 PDF의 원본 쪽/출력 구역 대응·경고·임시 문단 정책을 JSON으로 반환한다.
      * 편집 후 현재 쪽수가 아닌 가져오기 시점의 진단이다. 다른 형식은 `null`이다.
@@ -2697,6 +2707,10 @@ export class HwpDocument {
      */
     setColumnDef(section_idx: number, column_count: number, column_type: number, same_width: number, spacing_hu: number): string;
     /**
+     * 다단 설정 나누기: 그 문단부터 단을 바꾼다 (`{"count","spacingHu","separator"?}`).
+     */
+    setColumnDefAt(section_idx: number, para_idx: number, json: string): string;
+    /**
      * 단 구분선 설정 (`{"type":u8,"width":u8,"color":"#rrggbb"}`, type 0 = 선 없음)
      */
     setColumnSeparator(section_idx: number, json: string): string;
@@ -2922,6 +2936,12 @@ export class HwpDocument {
      * 투명선 표시 여부를 설정한다.
      */
     setShowTransparentBorders(enabled: boolean): void;
+    /**
+     * 저장한 바이트의 너비 없는 탭에 편집기가 잰 너비를 써 넣는 소비자라고 알린다.
+     * 켜면 본문과 표 칸에서 너비 없는 탭이 든 문단도 저장할 때 줄 캐시(HWP LINE_SEG,
+     * HWPX linesegarray)를 남긴다. 파일에는 실리지 않는다.
+     */
+    setTabWidthsFilledAfterSave(on: boolean): void;
     /**
      * 칸들의 가로(세로) 시작·끝 좌표를 정하고 격자를 다시 매긴다 — 셀 너비·높이를 같게.
      * `json`: `[{"cellIdx":0,"start":0,"end":14267}, …]`.
@@ -3466,6 +3486,7 @@ export interface InitOutput {
     readonly hwpdocument_getClickHereProps: (a: number, b: number) => [number, number];
     readonly hwpdocument_getClipboardText: (a: number) => [number, number];
     readonly hwpdocument_getColumnDef: (a: number, b: number) => [number, number, number, number];
+    readonly hwpdocument_getColumnDefAt: (a: number, b: number, c: number) => [number, number, number, number];
     readonly hwpdocument_getComposeControl: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly hwpdocument_getComposeControlByPath: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly hwpdocument_getComposeControlInFootnote: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
@@ -3582,6 +3603,7 @@ export interface InitOutput {
     readonly hwpdocument_getParagraphCount: (a: number, b: number) => [number, number, number];
     readonly hwpdocument_getParagraphHeadText: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getParagraphLength: (a: number, b: number, c: number) => [number, number, number];
+    readonly hwpdocument_getParagraphLineSegs: (a: number, b: number, c: number) => [number, number, number, number];
     readonly hwpdocument_getPdfImportDiagnostics: (a: number) => [number, number];
     readonly hwpdocument_getPdfImportPolicy: () => [number, number];
     readonly hwpdocument_getPdfImportPolicyWithOptions: (a: any) => [number, number, number, number];
@@ -3815,6 +3837,7 @@ export interface InitOutput {
     readonly hwpdocument_setChartDataByIndex: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly hwpdocument_setClipEnabled: (a: number, b: number) => void;
     readonly hwpdocument_setColumnDef: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly hwpdocument_setColumnDefAt: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_setColumnSeparator: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly hwpdocument_setComposeControl: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly hwpdocument_setComposeControlByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
@@ -3858,6 +3881,7 @@ export interface InitOutput {
     readonly hwpdocument_setShowControlCodes: (a: number, b: number) => void;
     readonly hwpdocument_setShowParagraphMarks: (a: number, b: number) => void;
     readonly hwpdocument_setShowTransparentBorders: (a: number, b: number) => void;
+    readonly hwpdocument_setTabWidthsFilledAfterSave: (a: number, b: number) => void;
     readonly hwpdocument_setTableCellExtents: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly hwpdocument_setTableCellExtentsByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly hwpdocument_setTableCellFormula: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];

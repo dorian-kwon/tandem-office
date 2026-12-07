@@ -3816,14 +3816,18 @@ export const agentPlugin = {
 
     /** Draw the memo anchors again now, and once more after the editor re-lays the pages. */
     const refreshMemoAnchors = () => {
+      if (memoSettleTimer) clearTimeout(memoSettleTimer)
+      memoSettleTimer = null
+      if (!memoShown && !stopMemoLayer) return
       try {
         host.automation.execute(MEMO_MARK_COMMAND)
       } catch {
         // an editor without commands: the panel still lists the memos
       }
-      if (memoSettleTimer) clearTimeout(memoSettleTimer)
+      if (!memoShown && !stopMemoLayer) return
       memoSettleTimer = setTimeout(() => {
         memoSettleTimer = null
+        if (!memoShown && !stopMemoLayer) return
         try {
           host.automation.execute(MEMO_MARK_COMMAND)
         } catch {

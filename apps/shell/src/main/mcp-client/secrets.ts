@@ -5,8 +5,8 @@ import type { McpSecretView } from '../../shared/mcp-servers-api'
 
 /**
  * The secrets of user MCP servers (spec 10): header values, the OAuth client
- * secret and tokens, and env values of local servers. On disk they are
- * sealed with the operating system's encryption; where that is unavailable
+ * secret and tokens, URL query credentials, and env values of local servers.
+ * On disk they are sealed with the OS cipher. Where that is unavailable,
  * the file field stays empty and the value lives in memory until the app
  * closes. They never reach a screen, a log or an error text.
  */
@@ -51,13 +51,14 @@ export function safeStorageMcpCodec(
   }
 }
 
-/** Where a secret sits in one server: `headers:<name>`, `env:<name>`, `oauth:clientSecret`, `oauth:tokens` */
+/** Where a secret sits in one server, such as `headers:<name>` or `query:<parameter occurrence>` */
 export type McpSecretRef = string
 
 /** The secret-bearing fields of a stored server */
 export interface McpSecretFields {
   headers: Record<string, string>
   env: Record<string, string>
+  urlQuerySecrets?: Record<string, string>
   oauth: { clientId: string; clientSecret: string; tokens: string } | null
 }
 
@@ -77,6 +78,9 @@ export function mapServerSecrets<T extends McpSecretFields>(
     ...server,
     headers: mapValues(server.headers, 'headers', fn),
     env: mapValues(server.env, 'env', fn),
+    ...(server.urlQuerySecrets && {
+      urlQuerySecrets: mapValues(server.urlQuerySecrets, 'query', fn),
+    }),
     oauth: server.oauth
       ? {
           ...server.oauth,

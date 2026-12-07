@@ -47,7 +47,7 @@ const EXPIRY_MARGIN_MS = 60 * 1000
 /** each request to an authorization server */
 const AUTH_REQUEST_TIMEOUT_MS = 20_000
 
-/** The network call the shell injects: Electron's `net.fetch` in the app, a stub in tests */
+/** The network call the shell injects for HTTP and HTTPS. */
 export type McpFetch = (url: string, init?: RequestInit) => Promise<Response>
 
 /**

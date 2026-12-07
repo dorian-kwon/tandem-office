@@ -8,6 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./redact-range": "./src/redact-range.ts",
+    "./hiding-memo": "./src/hiding-memo.ts",
+    "./hiding-name": "./src/hiding-name.ts",
+    "./hiding-values": "./src/hiding-values.ts",
     "./redact-core": "./src/redact-core.ts",
     "./user-skill-names": "./src/user-skill-names.ts",
     "./user-mcp/names": "./src/user-mcp/names.ts",

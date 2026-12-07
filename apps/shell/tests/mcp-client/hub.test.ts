@@ -21,6 +21,7 @@ import { plannedLaunch } from '../../src/main/mcp-client/local-launch'
 import { RemoteMcpError, type RemoteMcpConnection } from '../../src/main/mcp-client/remote'
 import { createMcpRuntimeKit } from '../../src/main/mcp-client/runtimes'
 import { safeStorageMcpCodec, type McpSecretCodec } from '../../src/main/mcp-client/secrets'
+import { restoreMcpUrlSecrets } from '../../src/main/mcp-client/url-secrets'
 import {
   createMcpServersStore,
   newMcpServerConfig,
@@ -976,6 +977,38 @@ describe('MCP hub: Settings', () => {
         paste: { token: 'expired', index: 0 },
       }),
     ).toEqual({ ok: false, problem: 'paste-expired' })
+  })
+
+  it('keeps a masked pasted query on the same origin and keeps each duplicate on edit', async () => {
+    const store = await storeWith()
+    const { hub } = rig(store)
+    const url = 'https://maps.example/mcp?token=first-demo&token=second%2fdata'
+    const pasted = hub.parsePaste(JSON.stringify({ mcpServers: { maps: { url } } }))
+    if (!pasted.ok) throw new Error('Expected a paste preview')
+    const masked = pasted.servers[0].url
+    expect(masked).not.toContain('first-demo')
+    expect(masked).not.toContain('second%2fdata')
+    const added = await hub.add({
+      name: 'maps',
+      kind: 'remote',
+      url: masked,
+      paste: { token: pasted.token, index: 0 },
+    })
+    if (!added.ok) throw new Error('Expected a registered server')
+    const connectionUrl = () => {
+      const server = store.server(added.id)!
+      return restoreMcpUrlSecrets(server.url, server.urlQuerySecrets)
+    }
+    expect(connectionUrl()).toBe(url)
+    expect(await hub.edit(added.id, { url: masked })).toEqual({ ok: true })
+    expect(connectionUrl()).toBe(url)
+
+    const withoutFirst = masked.replace(/token=[^&]*&/, '')
+    expect(await hub.edit(added.id, { url: withoutFirst })).toEqual({ ok: true })
+    expect(connectionUrl()).toBe('https://maps.example/mcp?token=second%2fdata')
+    const otherOrigin = store.view().servers[0].url.replace('maps.example', 'other.example')
+    expect(await hub.edit(added.id, { url: otherOrigin })).toEqual({ ok: true })
+    expect(connectionUrl()).toBe('https://other.example/mcp?token=')
   })
 
   it('shows a failed local server with its reason text and the last standard-error lines', async () => {

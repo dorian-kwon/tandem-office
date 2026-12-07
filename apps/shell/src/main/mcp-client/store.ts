@@ -21,6 +21,7 @@ import {
   type McpSecretCodec,
   type McpSecretRef,
 } from './secrets'
+import { separateMcpUrlSecrets } from './url-secrets'
 
 /**
  * `mcp-servers.json` in the app data folder (user MCP spec 10, 12.1): the
@@ -57,6 +58,8 @@ export interface McpServerConfig {
   keepResultsInside: boolean
   // remote
   url: string
+  /** Raw query values, sealed in the file and paired with placeholders in url. */
+  urlQuerySecrets?: Record<string, string>
   transport: McpTransport
   /** values are secrets */
   headers: Record<string, string>
@@ -203,6 +206,9 @@ function serverOf(v: unknown): McpServerConfig | null {
   const has = (name: string) => Object.prototype.hasOwnProperty.call(tools, name)
   return {
     ...server,
+    ...(kind === 'remote' && isRecord(v.urlQuerySecrets)
+      ? { urlQuerySecrets: stringRecord(v.urlQuerySecrets) }
+      : {}),
     id: typeof v.id === 'string' && v.id !== '' ? v.id : server.id,
     enabled: v.enabled !== false,
     keepResultsInside: v.keepResultsInside !== false,
@@ -242,7 +248,15 @@ export function serializeMcpServersFile(file: McpServersFile): string {
     }
     const byKind =
       s.kind === 'remote'
-        ? { url: s.url, transport: s.transport, headers: s.headers, oauth: s.oauth }
+        ? {
+            url: s.url,
+            ...(s.urlQuerySecrets && Object.keys(s.urlQuerySecrets).length > 0
+              ? { urlQuerySecrets: s.urlQuerySecrets }
+              : {}),
+            transport: s.transport,
+            headers: s.headers,
+            oauth: s.oauth,
+          }
         : {
             command: s.command,
             args: s.args,
@@ -279,6 +293,8 @@ export class McpCredentialsLocked extends Error {
 
 export interface McpServersStore {
   load(): Promise<McpStoreLoad>
+  /** Finish a legacy URL migration at first use when opening the OS keyring is deferred. */
+  migrateForConnection(): Promise<void>
   /** Main-process configuration. Stored secrets may still be sealed. */
   get(): McpServersFile
   server(id: string): McpServerConfig | null
@@ -296,14 +312,28 @@ export interface McpServersStore {
 
 const copy = <T>(value: T): T => structuredClone(value)
 
+function prepareServerUrl(server: McpServerConfig): McpServerConfig {
+  if (server.kind !== 'remote') return server
+  const fields = separateMcpUrlSecrets(server.url, server.urlQuerySecrets ? server : undefined)
+  const { urlQuerySecrets: _urlQuerySecrets, ...rest } = server
+  return {
+    ...rest,
+    url: fields.url,
+    ...(Object.keys(fields.urlQuerySecrets).length > 0 && {
+      urlQuerySecrets: fields.urlQuerySecrets,
+    }),
+  }
+}
+
 export function createMcpServersStore(filePath: string, codec: McpSecretCodec): McpServersStore {
   let state: McpServersFile = emptyMcpServersFile()
   /** per server id: secrets written empty because this PC could not seal them */
   let memoryOnly = new Map<string, Set<McpSecretRef>>()
+  let migrationPending = false
   let damaged = false
   let queue: Promise<unknown> = Promise.resolve()
 
-  async function write(next: McpServersFile): Promise<void> {
+  async function write(next: McpServersFile): Promise<Map<string, Set<McpSecretRef>>> {
     const sealedServers: McpServerConfig[] = []
     const nextMemoryOnly = new Map<string, Set<McpSecretRef>>()
     for (const server of next.servers) {
@@ -317,8 +347,8 @@ export function createMcpServersStore(filePath: string, codec: McpSecretCodec): 
     }
     const text = serializeMcpServersFile({ ...next, servers: sealedServers })
     await atomicWriteFile(filePath, Buffer.from(text, 'utf8'))
-    state = next
-    memoryOnly = nextMemoryOnly
+    migrationPending = false
+    return nextMemoryOnly
   }
 
   function serial<T>(task: () => Promise<T>): Promise<T> {
@@ -364,6 +394,7 @@ export function createMcpServersStore(filePath: string, codec: McpSecretCodec): 
   return {
     load: () =>
       serial(async () => {
+        migrationPending = false
         let text: string
         try {
           text = await readFile(filePath, 'utf8')
@@ -382,18 +413,31 @@ export function createMcpServersStore(filePath: string, codec: McpSecretCodec): 
           return { state: 'damaged', unreadable: [] }
         }
         const file = normalizeMcpServersFile(raw)
+        damaged = false
+        const prepared = file.servers.map(prepareServerUrl)
+        const needsMigration = prepared.some((s, i) => s.url !== file.servers[i].url)
+        migrationPending = needsMigration && !!codec.deferredStatus
+        const held =
+          needsMigration && !migrationPending
+            ? await write({ ...file, servers: prepared })
+            : new Map<string, Set<McpSecretRef>>()
         const unreadable: McpStoreLoad['unreadable'] = []
-        const servers = file.servers.map((s) => {
+        const servers = prepared.map((s) => {
           if (codec.deferredStatus) return s
           const opened = openServerSecrets(s, codec)
           for (const secret of opened.unreadable) unreadable.push({ serverId: s.id, secret })
           return opened.server
         })
         state = { ...file, servers }
-        memoryOnly = new Map()
-        damaged = false
+        memoryOnly = held
         return { state: 'ok', unreadable }
       }),
+    migrateForConnection: async () => {
+      if (!migrationPending) return
+      await serial(async () => {
+        if (migrationPending) memoryOnly = await write(state)
+      })
+    },
     get: () => copy(state),
     forConnection: (server) => {
       if (!codec.deferredStatus) return server
@@ -409,13 +453,21 @@ export function createMcpServersStore(filePath: string, codec: McpSecretCodec): 
       serial(async () => {
         const draft = copy(state)
         const next = change(draft) ?? draft
-        await write({ ...next, version: MCP_SERVERS_FILE_VERSION })
+        const versioned: McpServersFile = {
+          ...next,
+          version: MCP_SERVERS_FILE_VERSION,
+          servers: next.servers.map(prepareServerUrl),
+        }
+        memoryOnly = await write(versioned)
+        state = versioned
         return copy(state)
       }),
     removeServer: (id) =>
       serial(async () => {
         if (!state.servers.some((s) => s.id === id)) return false
-        await write({ ...state, servers: state.servers.filter((s) => s.id !== id) })
+        const next = { ...state, servers: state.servers.filter((s) => s.id !== id) }
+        memoryOnly = await write(next)
+        state = next
         return true
       }),
     sealing: () => codec.canSeal(),

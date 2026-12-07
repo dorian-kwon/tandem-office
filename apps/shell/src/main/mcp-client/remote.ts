@@ -16,6 +16,7 @@ import {
 import type { McpFailReason, McpTransport } from '../../shared/mcp-servers-api'
 import { checkResolvedServerAddress, systemResolver, type HostResolver } from './address'
 import { MCP_CALL_TIMEOUT_MS } from './limits'
+import { omitMcpUrlSecrets } from './url-secrets'
 import type { ListedTool, McpListing } from './listing'
 import {
   accessTokenExpired,
@@ -40,12 +41,8 @@ import {
  * no capabilities, so the server's sampling, elicitation and roots requests
  * are answered "method not found".
  *
- * Plain http is checked against the addresses the name resolves to when
- * connecting and again before every request. The request itself still
- * resolves the name on its own (Electron's `net.fetch` takes no resolver, and
- * it is kept so proxy settings apply), so a name that changes its answer in
- * the moment between the check and the request is not caught. Only names
- * the person registered over plain http are exposed to this; https is not.
+ * Plain HTTP is checked before connecting and before every request. In the
+ * app, the network adapter also binds the socket to its approved addresses.
  *
  * Error texts carry the server name and a reason word, never an address,
  * header, token or server message.
@@ -116,7 +113,7 @@ export interface RemoteMcpConnectionOptions {
   oauth: McpOAuthAccess
   /** `name` defaults to the product name; `version` is the app version */
   clientInfo: { name?: string; version: string }
-  /** Electron `net.fetch` in the app, so the system proxy applies */
+  /** The app's HTTPS or pinned plain HTTP request */
   fetch: McpFetch
   resolve?: HostResolver
   callTimeoutMs?: number
@@ -487,7 +484,7 @@ export function createRemoteMcpConnection(
         const result = await signInToServer({
           ...signInOptions,
           signal,
-          serverUrl: server.url,
+          serverUrl: omitMcpUrlSecrets(server.url),
           resourceMetadataUrl: challenge.resourceMetadataUrl,
           scope: challenge.scope,
           config: oauth.read(),

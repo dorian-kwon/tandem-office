@@ -4,6 +4,7 @@ use std::io::{Read, Seek};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
+use crate::extract::pptx::has_redaction_trace;
 use crate::extract::rels::resolve_target;
 use crate::extract::xml_util::{attr_map, get_attr, parse_relationships, resolve_xml_entity};
 use crate::zip_gate::{ZipArchive, ZipGateError};
@@ -744,14 +745,19 @@ fn main_document_path<R: Read + Seek>(
     Ok(None)
 }
 
-/// Extracts readable text from a verified DOCX archive.
-/// Matches `packages/file-parse/src/docx.ts`.
+fn has_docx_redaction_trace(xml: &str, namespaces: &[String]) -> bool {
+    has_redaction_trace(xml, namespaces) || xml.contains("<redact")
+}
+
+/// Extracts readable text from a verified DOCX archive. A redaction trace
+/// returns None so the client can delegate without receiving any text.
 pub fn extract_docx<R: Read + Seek>(
     zip: &mut ZipArchive<R>,
     max_chars: Option<usize>,
-) -> Result<String, ZipGateError> {
+    redact_namespaces: &[String],
+) -> Result<Option<String>, ZipGateError> {
     if max_chars == Some(0) {
-        return Ok(String::new());
+        return Ok(Some(String::new()));
     }
     let Some(doc_path) = main_document_path(zip)? else {
         return Err(ZipGateError::Corrupt(
@@ -763,6 +769,9 @@ pub fn extract_docx<R: Read + Seek>(
             "docx: main document part not found".to_owned(),
         ));
     };
+    if has_docx_redaction_trace(&document_xml, redact_namespaces) {
+        return Ok(None);
+    }
 
     let slash = doc_path.rfind('/').map(|i| i + 1).unwrap_or(0);
     let dir = &doc_path[..slash];
@@ -808,6 +817,12 @@ pub fn extract_docx<R: Read + Seek>(
     }
 
     let styles_xml = zip.read_entry_string(&parts["styles"])?;
+    if styles_xml
+        .as_deref()
+        .is_some_and(|xml| has_docx_redaction_trace(xml, redact_namespaces))
+    {
+        return Ok(None);
+    }
     let style_facts = paragraph_style_facts(styles_xml.as_deref());
 
     let mut out = TextSink::new(max_chars);
@@ -827,6 +842,9 @@ pub fn extract_docx<R: Read + Seek>(
             break;
         }
         if let Some(xml) = zip.read_entry_string(&parts[part_key])? {
+            if has_docx_redaction_trace(&xml, redact_namespaces) {
+                return Ok(None);
+            }
             append_story(&mut out, title, &xml, &style_facts, true);
         }
     }
@@ -836,9 +854,12 @@ pub fn extract_docx<R: Read + Seek>(
             break;
         }
         if let Some(xml) = zip.read_entry_string(&path)? {
+            if has_docx_redaction_trace(&xml, redact_namespaces) {
+                return Ok(None);
+            }
             append_story(&mut out, title, &xml, &style_facts, false);
         }
     }
 
-    Ok(out.lines.join("\n"))
+    Ok(Some(out.lines.join("\n")))
 }

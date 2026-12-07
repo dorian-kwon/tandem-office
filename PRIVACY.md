@@ -95,13 +95,12 @@ from AI. The mark is saved in the file, and it is honoured:
 - a file open in a tab with unsaved changes is not read for any of these
   until you save it, because a new mark only reaches the file on save.
 
+Cross-file reads and the search index also honour Word run marks, workbook
+hiding names and Hangul hiding memos. Workbook cells that depend on hidden
+values are masked too.
+
 It does **not** reach:
 
-- **Word documents.** The Word editor does not recognise hiding marks, and a
-  `.docx` file read as material (attachment, Ask, search index, "Make") is
-  read as written. A Word document whose parts were hidden in the program
-  this app is based on sends those parts to the AI provider when you use AI
-  on it here. The Word editor's AI panel says it cannot hide anything.
 - **The terminal command, its MCP server and the app's own MCP server.**
   `ieumoffice` commands and MCP tools read PowerPoint, Markdown and HTML files
   as written, hidden parts included. What an agent does with that text is

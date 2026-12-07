@@ -4,7 +4,8 @@ import { constants as osConstants, setPriority } from 'node:os'
 import { createInterface, type Interface } from 'node:readline'
 import { resolveParseSidecarPath } from './sidecar-path'
 
-export const PARSE_SIDECAR_PROTOCOL_VERSION = 1
+// Version 1 could return unredacted DOCX text.
+export const PARSE_SIDECAR_PROTOCOL_VERSION = 2
 const MAX_STDERR_LENGTH = 8_192
 const INTERACTIVE_IDLE_TIMEOUT_MS = 120_000
 const DEFAULT_SHUTDOWN_GRACE_MS = 2_000

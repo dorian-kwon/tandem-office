@@ -726,4 +726,32 @@ describe('the lock a memo modal holds', () => {
     commands.get('ext:ieum-memo-remove')!(null, { id: plugin.listMemos().memos[0]!.id })
     expect(plugin.listMemos().count).toBe(0)
   })
+
+  it('skips redundant memo anchor redraw commands during user edits while anchors are hidden', () => {
+    const { plugin, commands, userEdit } = openEditor(blank(['본문 입력']))
+    const markFn = commands.get('ext:ieum-memo-anchors')!
+    let markCalls = 0
+    commands.set('ext:ieum-memo-anchors', (services, params) => {
+      markCalls += 1
+      return markFn(services, params)
+    })
+
+    // While memo overlay is hidden, typing must not execute MEMO_MARK_COMMAND.
+    userEdit((doc) => doc.insertText(0, 0, 5, 'a'))
+    userEdit((doc) => doc.insertText(0, 0, 6, 'b'))
+    expect(markCalls).toBe(0)
+
+    // Once memo anchors are shown, user edits refresh the anchor layer as before.
+    plugin.showMemoAnchors(true)
+    const afterShow = markCalls
+    expect(afterShow).toBeGreaterThan(0)
+    userEdit((doc) => doc.insertText(0, 0, 7, 'c'))
+    expect(markCalls).toBeGreaterThan(afterShow)
+
+    // Closing the overlay clears the layer and stops further edit redraws.
+    plugin.showMemoAnchors(false)
+    const afterHide = markCalls
+    userEdit((doc) => doc.insertText(0, 0, 8, 'd'))
+    expect(markCalls).toBe(afterHide)
+  })
 })

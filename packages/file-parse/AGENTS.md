@@ -16,6 +16,8 @@ DOCX·XLSX·XLSM·PPTX·ODT·EPUB·XMind의 첨부·색인 본문은 설치본�
 | 마크다운 | `markdown-redaction.ts` | 마크다운 편집기가 저장하는 `<span class="redact-span" data-redaction="" data-label="…">` 구간. `.md`, `.markdown`, 그리고 그 편집기가 열고 다른 이름으로 저장하는 `.txt`, `.json`               |
 | HTML     | `html-redaction.ts`     | `data-gx-redact`(요소의 내용), `data-gx-redact-<속성>`(그 속성의 값), `<script>` 안의 `/*gx:redact:이름*/` 뒤 문자열. 색인의 HTML 갈래도 `redactHtmlSource`를 쓴다                              |
 
+워드의 가린 실행, 통합 문서의 가리기 이름·종속 셀, 한글의 가리기 메모 앵커는 이름표로 바꾼다. 프로토콜 2의 Rust 사이드카는 워드 가리기 흔적이나 통합 문서의 정의된 이름을 만나면 본문·토큰 없이 TypeScript로 위임한다.
+
 ## 맡지 않는 것 (경계)
 
 - 편집용 파싱이 아니다. 서식, 위치, 왕복 보존에 필요한 정보는 버린다. 문서를 열고 저장하는 일은 `packages/docx-engine`, `packages/odt-engine`, `packages/pptx-engine`, `packages/xlsx-gateway`와 Rust 사이드카가 한다.
@@ -25,7 +27,6 @@ DOCX·XLSX·XLSM·PPTX·ODT·EPUB·XMind의 첨부·색인 본문은 설치본�
 - 스캔한 PDF의 글자 인식은 하지 않는다. PDF를 문서로 되살리는 일은 `packages/pdf2docx`다.
 - 지도 파일의 해석과 개요 글은 `packages/xmind-engine`이 한다. 여기는 `openXmind`와 `sheetsToOutline`을 부를 뿐이다(`xmind.ts`).
 - EPUB 책의 해석(zip 관문, DRM 판정, 장 글 뽑기)은 `packages/epub-engine`이 한다. 여기는 번역을 싣지 않는 진입점 `@genoffice/epub-engine/core`에서 `openEpub`과 `extractChapterText`를 가져와 부를 뿐이다(`epub.ts`). 패키지 루트를 가져오면 이 패키지를 쓰는 모든 편집기가 `pdf2docx` 소스까지 형 검사하게 된다. 출력 모양을 고치려면 엔진 쪽을 고친다.
-- 워드(`.docx`)의 가리기 표시는 처리하지 않는다. 이 저장소에도 원본의 공개 저장소에도 그 표시를 쓰거나 읽는 코드가 없어 모양을 확인하지 못했고, 확인되기 전에 짐작으로 만들지 않는다.
 - 파일을 읽기 전에 "저장하지 않은 변경이 있는 파일인가"를 묻는 일은 호출자가 한다(`packages/electron-utils`의 `assertFileSaved`·`withoutUnsavedFiles`).
 - 터미널 명령어(`packages/cli`)의 읽기는 이 패키지를 지나지 않고, 가리기를 적용하지 않는다.
 - 한글 문서의 그림이 쪽에서 선 자리를 읽는다(`@genoffice/file-parse/hwp`의 `hwpPicturePlaces`): 엔진이 쪽을 나눈 결과로 본문과 표 칸 안 그림의 쪽·자리와 바이트의 해시만 내준다. 머리말·꼬리말·바탕쪽 그림은 엔진이 바이트를 내주지 않아 빠지고, 같은 그림은 첫 쪽에 한 번만 나온다. 그림을 읽거나 저장하는 일은 호출자(`apps/shell`의 OCR)가 한다.
@@ -67,6 +68,8 @@ DOCX·XLSX·XLSM·PPTX·ODT·EPUB·XMind의 첨부·색인 본문은 설치본�
 - 엔진 WASM(`rhwp_bg.wasm`, 약 12MB)은 한글 문서를 처음 읽을 때 한 번 올린다. 위치는 `GENOFFICE_RHWP_WASM`, `node_modules`의 `@rhwp/core`, 설치본의 `Resources/wasm` 순으로 찾는다. `@rhwp/core`는 패치해 빌드한 `vendor/rhwp-core`를 가리킨다(결정 0050). 연 문서는 반드시 `free()`한다(WASM 메모리는 저절로 풀리지 않는다).
 - `hwpMemosOf(bytes)`는 저장 검증을 위해 메모를 구조(id·index·author·date·text·place·path·page)로 돌려준다. 받은 바이트를 복사해 엔진에 넘기고 `free()`하며, HWPX는 zip 관문을 먼저 거친다. 엔진이 배열이 아닌 값을 주면 빈 배열이다. 엔진이 모델에 담지 못한 원시 기록은 이 함수에 나오지 않으므로, 저장 손실을 세는 쪽은 `hwpxMemoCountOf`와 함께 본다(결정 0072).
 - 암호가 걸린 한글 문서는 읽지 않고 그렇다고 알린다. 암호를 받는 길은 없다.
+- **한글 메모 목록을 읽지 못하면 그 문서를 읽지 않는다.** 가리기 메모가 그 안에 있을 수 있다. 가리기 메모의 앵커를 정확히 놓을 수 없을 때(위치가 없음, 문단 밖, 여러 문단에 걸침, 머리말·꼬리말·각주 같은 읽지 않는 자리)도 같다. 엑셀은 `IeumHide` 이름이 시트 범위로 풀리지 않으면(`#REF!`, 없는 시트, 수식) 읽지 않는다. 워드는 표시가 실행의 속성 밖에 있거나 닫히지 않거나 다른 접두사로 쓰였으면 읽지 않는다.
+- `hidingMarksOf(파일 이름, 바이트)`는 글을 읽지 않고 가리기 표시가 있는지만 `none`·`marked`·`unknown`으로 답한다(여섯 형식). 양식 스킬의 "원래 문서 그대로 저장" 막기가 쓴다. `unknown`은 표시가 있는 것으로 다룬다.
 
 ## 테스트
 

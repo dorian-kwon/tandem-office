@@ -30,6 +30,7 @@ import {
 } from '../../shared/mcp-servers-api'
 import { checkServerAddress } from './address'
 import { launchReviewNeeded, planFingerprint, serverLaunchFingerprint } from './fingerprint'
+import { hideMcpUrlSecrets, separateMcpUrlSecrets } from './url-secrets'
 import { mcpLaunchProblemText, mcpSignInPages, type McpLaunchProblemKey } from './hub-strings'
 import {
   acceptFirstListing,
@@ -232,8 +233,11 @@ type Trouble =
   /** this call only; the server status stays */
   | { kind: 'call'; text: (server: string) => string }
 
+const remoteAddressKeyOf = (s: Pick<McpServerConfig, 'url' | 'urlQuerySecrets'>) =>
+  JSON.stringify([s.url, Object.entries(s.urlQuerySecrets ?? {}).sort()])
+
 const remoteKeyOf = (s: McpServerConfig) =>
-  JSON.stringify([s.name, s.url, s.transport, Object.entries(s.headers).sort()])
+  JSON.stringify([s.name, remoteAddressKeyOf(s), s.transport, Object.entries(s.headers).sort()])
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
@@ -313,7 +317,8 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
   }
 
   /** the remote connection made from the server's current settings */
-  function remoteOf(server: McpServerConfig): RemoteMcpConnection {
+  async function remoteOf(server: McpServerConfig): Promise<RemoteMcpConnection> {
+    await store.migrateForConnection()
     const live = liveOf(server.id)
     const key = remoteKeyOf(server)
     if (live.remote && live.remoteKey === key) return live.remote
@@ -532,7 +537,7 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
   ): Promise<McpListing> {
     if (server.kind === 'local') return localOf(server).listTools(signal)
     const live = liveOf(server.id)
-    const conn = remoteOf(server)
+    const conn = await remoteOf(server)
     live.connecting += 1
     notify()
     try {
@@ -719,7 +724,7 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
         return refusal(troubleText(server.name, trouble))
       }
     }
-    const conn = remoteOf(server)
+    const conn = await remoteOf(server)
     remoteUse.set(conn, (remoteUse.get(conn) ?? 0) + 1)
     try {
       const result = await conn.callTool(tool, input, signal)
@@ -933,8 +938,11 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
     const heldHeaders = pasted?.headers ?? {}
     const heldEnv = pasted?.env ?? {}
     if (input.kind === 'remote') {
-      const url = input.url ?? ''
-      const addressProblem = checkRemote(url, input.allowPlainHttp)
+      const address = separateMcpUrlSecrets(
+        input.url ?? '',
+        pasted && pasted.kind === 'remote' ? separateMcpUrlSecrets(pasted.url) : undefined,
+      )
+      const addressProblem = checkRemote(address.url, input.allowPlainHttp)
       if (addressProblem) return addressProblem
       let headers = input.headers ? resolveHeld(input.headers, heldHeaders) : { ...heldHeaders }
       if (!headers) return invalid('invalid', 'headers')
@@ -945,7 +953,7 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
       const server = newMcpServerConfig({
         name: input.name,
         kind: 'remote',
-        url,
+        url: address.url,
         transport: input.transport ?? 'auto',
         headers,
         oauth: client
@@ -953,7 +961,7 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
           : null,
       })
       await store.update((file) => {
-        file.servers.push(server)
+        file.servers.push({ ...server, urlQuerySecrets: address.urlQuerySecrets })
       })
       notify()
       return { ok: true, id: server.id }
@@ -982,10 +990,12 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
       next.name = patch.name
     }
     if (current.kind === 'remote') {
-      if (patch.url !== undefined && patch.url !== current.url) {
-        const addressProblem = checkRemote(patch.url, patch.allowPlainHttp)
+      const address = patch.url === undefined ? current : separateMcpUrlSecrets(patch.url, current)
+      if (remoteAddressKeyOf(address) !== remoteAddressKeyOf(current)) {
+        const addressProblem = checkRemote(address.url, patch.allowPlainHttp)
         if (addressProblem) return addressProblem
-        next.url = patch.url
+        next.url = address.url
+        next.urlQuerySecrets = address.urlQuerySecrets ?? {}
         // a sign-in belongs to the address it was made for
         if (next.oauth) next.oauth = { ...next.oauth, tokens: '' }
       }
@@ -1022,7 +1032,10 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
     }
     await replaceServer(id, () => next)
     const live = lives.get(id)
-    if (live && (next.url !== current.url || next.command !== current.command)) {
+    if (
+      live &&
+      (remoteAddressKeyOf(next) !== remoteAddressKeyOf(current) || next.command !== current.command)
+    ) {
       live.listed = false
       live.failure = null
       live.localProblem = null
@@ -1182,7 +1195,8 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
     const controller = new AbortController()
     live.signIn = controller
     try {
-      const result = await remoteOf(server).signIn({
+      const conn = await remoteOf(server)
+      const result = await conn.signIn({
         openExternal: (url) => deps.openExternal(url),
         pages: mcpSignInPages(deps.lang()),
         signal: AbortSignal.any([controller.signal, app.signal]),
@@ -1381,7 +1395,7 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
           name: s.name,
           nameChanged: s.nameChanged,
           kind: s.kind,
-          url: s.url,
+          url: hideMcpUrlSecrets(s.url),
           transport: s.transport,
           headers: views(s.headers),
           command: s.command,

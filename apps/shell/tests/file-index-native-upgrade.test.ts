@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { MessageChannel, Worker } from 'node:worker_threads'
+import { PARSE_SIDECAR_PROTOCOL_VERSION } from '@genoffice/file-parse/sidecar-client'
 import { resolveParseSidecarPath } from '@genoffice/file-parse/sidecar-path'
 import { hostIndexParser } from '../src/main/file-index/native-parser'
 import { join } from 'node:path'
@@ -66,7 +67,7 @@ it('reaps the native child when its writer is abruptly terminated', async () => 
     String.raw`
     const { parentPort, workerData } = require('node:worker_threads')
     workerData.once('message', () => parentPort.postMessage('done'))
-    workerData.postMessage(JSON.stringify({ version: 1, requestId: '1', command: 'tokenize_text', text: '부산' }) + '\n')
+    workerData.postMessage(JSON.stringify({ version: ${PARSE_SIDECAR_PROTOCOL_VERSION}, requestId: '1', command: 'tokenize_text', text: '부산' }) + '\n')
     parentPort.on('message', () => {})
   `,
     { eval: true, workerData: port2, transferList: [port2] },

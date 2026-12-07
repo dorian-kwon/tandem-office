@@ -190,7 +190,7 @@ describe('the launch and the thread', () => {
       'skills.include_instructions=false',
       'web_search="disabled"',
     ])
-    expect(codexAppServerLaunchArgs()).toEqual([
+    expect(codexAppServerLaunchArgs('linux')).toEqual([
       'app-server',
       ...CODEX_CONFIG_OVERRIDES.flatMap((override) => ['-c', override]),
       '--listen',

@@ -71,8 +71,6 @@ export const de = {
   aiEmptyTitle: 'Lassen Sie sich von der KI beim Schreiben und Bearbeiten helfen',
   aiEmptyBody1: 'Geben Sie eine Anweisung oder stellen Sie einfach eine Frage;',
   aiEmptyBody2: 'bei markiertem Text wirken Umschreibbefehle auf die Auswahl.',
-  aiNoHidingNote:
-    'In diesem Editor lassen sich keine Teile des Dokuments vor der KI verbergen: Was eine Anfrage betrifft, wird unverändert gesendet.',
   aiStarterWeeklyReport: 'Schreibe einen wöchentlichen Projektbericht',
   aiStarterLaunchPost: 'Entwirf eine Produktankündigung',
   aiStarterEventOutline: 'Erstelle eine Gliederung für eine Veranstaltungsplanung',

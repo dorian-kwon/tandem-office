@@ -1255,3 +1255,62 @@ fn extract_csv_euc_kr_and_utf16_bom() {
         }
     ));
 }
+
+#[test]
+fn docx_redaction_trace_delegates_without_text_or_tokens() {
+    let dir = tempdir().unwrap();
+    let body = "<w:document><w:body><w:p><w:r><w:t>visible</w:t></w:r></w:p></w:body></w:document>";
+    let marked = concat!(
+        "<w:p><w:r><w:rPr><go:redact w:label=\"private\"/></w:rPr>",
+        "<w:t>withheld</w:t></w:r></w:p>"
+    );
+    let malformed = "<w:p><w:r><go:redact><w:t>withheld</w:t></w:r></w:p>";
+    for (entry, xml) in [
+        ("word/document.xml", marked),
+        ("word/document.xml", malformed),
+        ("word/styles.xml", "<w:styles><w:style><w:rPr><go:redact/></w:rPr></w:style></w:styles>"),
+        ("word/footnotes.xml", marked),
+        ("word/endnotes.xml", marked),
+        ("word/related.xml", marked),
+    ] {
+        let rel = r#"<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="related.xml"/></Relationships>"#;
+        let mut entries = vec![TestZipEntry::deflate("word/_rels/document.xml.rels", rel.as_bytes())];
+        if entry != "word/document.xml" {
+            entries.push(TestZipEntry::deflate("word/document.xml", body.as_bytes()));
+        }
+        entries.push(TestZipEntry::deflate(entry, xml.as_bytes()));
+        let zip = build_test_zip(&entries);
+        for ext in ["docx", "doc"] {
+            let path = write_temp_file(dir.path(), &format!("marked.{ext}"), &zip);
+            let opts = ExtractOptions {
+                tokenize: true,
+                ..Default::default()
+            };
+            let result = extract_file(&path, ext, &opts, &AtomicBool::new(false)).unwrap();
+            assert_eq!(
+                serde_json::to_value(result).unwrap(),
+                serde_json::json!({"status": "fallback", "fallbackReason": "redaction_present"}),
+                "{entry} ({ext})"
+            );
+        }
+    }
+}
+
+#[test]
+fn workbook_defined_names_delegate_without_text_or_tokens() {
+    let dir = tempdir().unwrap();
+    let workbook = br#"<workbook><definedNames><definedName name="Ieu&#109;Hide_name">Sheet1!A1</definedName></definedNames></workbook>"#;
+    let zip = build_test_zip(&[TestZipEntry::deflate("xl/workbook.xml", workbook)]);
+    for ext in ["xlsx", "xlsm"] {
+        let path = write_temp_file(dir.path(), &format!("marked.{ext}"), &zip);
+        let opts = ExtractOptions {
+            tokenize: true,
+            ..Default::default()
+        };
+        let result = extract_file(&path, ext, &opts, &AtomicBool::new(false)).unwrap();
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            serde_json::json!({"status": "fallback", "fallbackReason": "redaction_present"})
+        );
+    }
+}

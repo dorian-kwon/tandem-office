@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MCP_CALL_TIMEOUT_MS } from '../../src/main/mcp-client/limits'
+import { createMcpNetworkFetch } from '../../src/main/mcp-client/network'
 import type { McpOAuthConfig } from '../../src/main/mcp-client/store'
 import {
   RemoteMcpError,
@@ -47,7 +48,7 @@ function connect(
     server: { name: 'fake', url, transport: transport ?? 'auto', headers: headers ?? {} },
     oauth: memoryOAuth(),
     clientInfo: { name: 'tandem office', version: '9.9.9' },
-    fetch: (input, init) => fetch(input, init),
+    fetch: createMcpNetworkFetch(fetch, async () => 'DIRECT', rest.resolve),
     ...rest,
   })
   cleanups.push(() => connection.close())

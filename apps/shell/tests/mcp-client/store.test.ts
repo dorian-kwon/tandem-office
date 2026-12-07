@@ -16,6 +16,7 @@ import {
   newMcpServerConfig,
   normalizeMcpServersFile,
 } from '../../src/main/mcp-client/store'
+import { restoreMcpUrlSecrets } from '../../src/main/mcp-client/url-secrets'
 
 /** reversible stand-in for the OS cipher; marks its output so plain text would show */
 const codec = (canSeal = true): McpSecretCodec => ({
@@ -149,7 +150,72 @@ describe('normalizeMcpServersFile', () => {
   })
 })
 
+const requestUrl = (server: ReturnType<typeof remote>) =>
+  restoreMcpUrlSecrets(server.url, server.urlQuerySecrets)
+
 describe('createMcpServersStore', () => {
+  it('migrates query secrets on the first read and preserves the request URL', async () => {
+    const path = tempFile()
+    const url = 'https://example.test/mcp?%54oKeN=one%2ftwo&view=a%20b&token=three+four'
+    writeFileSync(path, JSON.stringify({ servers: [{ ...remote(), url }] }))
+    const store = createMcpServersStore(path, codec())
+    expect((await store.load()).state).toBe('ok')
+    expect(requestUrl(store.get().servers[0])).toBe(url)
+    expect(store.get().servers[0].url).not.toContain('one%2ftwo')
+    const text = readFileSync(path, 'utf8')
+    expect(text).not.toContain('one%2ftwo')
+    expect(text).not.toContain('three+four')
+    expect(JSON.stringify(store.view())).not.toContain('one%2ftwo')
+    expect(store.view().servers[0].url).toContain('view=a%20b')
+    const reopened = createMcpServersStore(path, codec())
+    expect(await reopened.load()).toEqual({ state: 'ok', unreadable: [] })
+    expect(requestUrl(reopened.get().servers[0])).toBe(url)
+  })
+
+  it('defers legacy URL sealing on macOS until the first connection or settings write', async () => {
+    const path = tempFile()
+    const url = 'https://example.test/mcp?token=legacy-secret'
+    writeFileSync(path, JSON.stringify({ servers: [{ ...remote(), url }] }))
+    let keyringChecks = 0
+    const store = createMcpServersStore(path, {
+      ...codec(),
+      deferredStatus: () => null,
+      canSeal: () => {
+        keyringChecks++
+        return true
+      },
+    })
+    await store.load()
+    expect(JSON.stringify(store.view())).not.toContain('legacy-secret')
+    expect(keyringChecks).toBe(0)
+    await store.migrateForConnection()
+    expect(keyringChecks).toBe(1)
+    expect(readFileSync(path, 'utf8')).not.toContain('legacy-secret')
+    expect(requestUrl(store.forConnection(store.get().servers[0]))).toBe(url)
+    await store.migrateForConnection()
+    expect(keyringChecks).toBe(1)
+  })
+
+  it('keeps a migrated query secret only for this run if sealing fails', async () => {
+    const path = tempFile()
+    const url = 'https://example.test/mcp?api_key=memory-test-value'
+    writeFileSync(path, JSON.stringify({ servers: [{ ...remote(), url }] }))
+    const cannotSeal = {
+      ...codec(),
+      seal: () => {
+        throw new Error('locked')
+      },
+    }
+    const store = createMcpServersStore(path, cannotSeal)
+    await store.load()
+    expect(requestUrl(store.get().servers[0])).toBe(url)
+    expect(store.view().servers[0].secretsMemoryOnly).toBe(true)
+    expect(readFileSync(path, 'utf8')).not.toContain('memory-test-value')
+    const reopened = createMcpServersStore(path, codec())
+    await reopened.load()
+    expect(requestUrl(reopened.get().servers[0])).toBe('https://example.test/mcp?api_key=')
+  })
+
   it('starts empty when the file is missing', async () => {
     const store = createMcpServersStore(tempFile(), codec())
     expect(await store.load()).toEqual({ state: 'missing', unreadable: [] })

@@ -1011,9 +1011,9 @@ pub fn extract_xlsx<R: Read + Seek>(
     zip: &mut ZipArchive<R>,
     max_chars: Option<usize>,
     cancelled: &AtomicBool,
-) -> Result<String, ZipGateError> {
+) -> Result<Option<String>, ZipGateError> {
     if max_chars == Some(0) {
-        return Ok(String::new());
+        return Ok(Some(String::new()));
     }
 
     let mut workbook_path = "xl/workbook.xml".to_owned();
@@ -1034,6 +1034,12 @@ pub fn extract_xlsx<R: Read + Seek>(
             "Invalid xlsx: missing {workbook_path}"
         )));
     };
+    // The TS reader resolves hiding names, formulas, pivots and their dependencies.
+    // Delegate before extracting cells or producing index tokens. Name attributes
+    // may be XML-escaped, so use the element name rather than matching their text.
+    if workbook_xml.contains("definedName") {
+        return Ok(None);
+    }
     let wb_roots = parse_xml_tree(&workbook_xml, false).unwrap_or_default();
     let wb_el = wb_roots.iter().find(|r| r.local == "workbook");
     let date1904 = wb_el
@@ -1255,13 +1261,13 @@ pub fn extract_xlsx<R: Read + Seek>(
 
     let body = sections.join("\n\n");
     if sheets_with_data > 0 || image_only_sheets == 0 {
-        return Ok(body);
+        return Ok(Some(body));
     }
     let n = sections.len();
-    Ok(format!(
+    Ok(Some(format!(
         "[No extractable text: none of the {n} sheet{} holds cell data; the content is in embedded images, which this extraction does not read.]\n\n{body}",
         if n == 1 { "" } else { "s" }
-    ))
+    )))
 }
 
 fn extract_cell_text(
