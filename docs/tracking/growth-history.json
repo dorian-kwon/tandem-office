@@ -42376,31 +42376,31 @@
   },
   {
     "date": "2026-12-13",
-    "totalDownloads": 125573,
+    "totalDownloads": 127099,
     "installs": {
-      "windows": 88235,
-      "macos": 32435,
-      "linux": 4903
+      "windows": 89222,
+      "macos": 32909,
+      "linux": 4968
     },
-    "updateChecks": 302881,
+    "updateChecks": 306668,
     "releaseCount": 25,
-    "stars": 1093,
-    "forks": 189,
+    "stars": 1105,
+    "forks": 192,
     "releases": [
       {
         "tag": "v0.14.1",
         "publishedAt": "2026-12-12T00:35:53Z",
-        "downloads": 2746
+        "downloads": 4267
       },
       {
         "tag": "v0.14.0",
         "publishedAt": "2026-12-11T19:30:21Z",
-        "downloads": 447
+        "downloads": 448
       },
       {
         "tag": "v0.13.9",
         "publishedAt": "2026-12-08T18:57:04Z",
-        "downloads": 7790
+        "downloads": 7793
       },
       {
         "tag": "v0.13.8",
@@ -42450,7 +42450,7 @@
       {
         "tag": "v0.12.12",
         "publishedAt": "2026-11-09T01:48:04Z",
-        "downloads": 16087
+        "downloads": 16088
       },
       {
         "tag": "v0.12.11",
@@ -42517,57 +42517,57 @@
       {
         "release": "v0.14.1",
         "asset": "IeumOffice-0.14.1-arm64-mac.zip",
-        "downloads": 588
+        "downloads": 799
       },
       {
         "release": "v0.14.1",
         "asset": "IeumOffice-0.14.1-arm64.dmg",
-        "downloads": 294
+        "downloads": 510
       },
       {
         "release": "v0.14.1",
         "asset": "IeumOffice-0.14.1-mac.zip",
-        "downloads": 58
+        "downloads": 77
       },
       {
         "release": "v0.14.1",
         "asset": "IeumOffice-0.14.1-x64.dmg",
-        "downloads": 35
+        "downloads": 63
       },
       {
         "release": "v0.14.1",
         "asset": "IeumOffice-0.14.1.AppImage",
-        "downloads": 66
+        "downloads": 109
       },
       {
         "release": "v0.14.1",
         "asset": "ieumoffice-0.14.1.x86_64.rpm",
-        "downloads": 15
+        "downloads": 23
       },
       {
         "release": "v0.14.1",
         "asset": "IeumOffice-Setup-0.14.1.exe",
-        "downloads": 1654
+        "downloads": 2637
       },
       {
         "release": "v0.14.1",
         "asset": "ieumoffice_0.14.1_amd64.deb",
-        "downloads": 36
+        "downloads": 49
       },
       {
         "release": "v0.14.1",
         "asset": "latest-linux.yml",
-        "downloads": 65
+        "downloads": 109
       },
       {
         "release": "v0.14.1",
         "asset": "latest-mac.yml",
-        "downloads": 3719
+        "downloads": 5824
       },
       {
         "release": "v0.14.1",
         "asset": "latest.yml",
-        "downloads": 2530
+        "downloads": 4168
       },
       {
         "release": "v0.14.0",
@@ -42602,7 +42602,7 @@
       {
         "release": "v0.14.0",
         "asset": "IeumOffice-Setup-0.14.0.exe",
-        "downloads": 191
+        "downloads": 192
       },
       {
         "release": "v0.14.0",
@@ -42657,12 +42657,12 @@
       {
         "release": "v0.13.9",
         "asset": "IeumOffice-Setup-0.13.9.exe",
-        "downloads": 5376
+        "downloads": 5378
       },
       {
         "release": "v0.13.9",
         "asset": "ieumoffice_0.13.9_amd64.deb",
-        "downloads": 270
+        "downloads": 271
       },
       {
         "release": "v0.13.9",
@@ -43207,7 +43207,7 @@
       {
         "release": "v0.12.12",
         "asset": "IeumOffice-Setup-0.12.12.exe",
-        "downloads": 11571
+        "downloads": 11572
       },
       {
         "release": "v0.12.12",
