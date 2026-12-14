@@ -1,3 +1,4 @@
+import { PRODUCT_VERSION } from '@genoffice/i18n'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -33,6 +34,22 @@ function loadBuilderConfig(env: Record<string, string> = {}) {
 }
 
 describe('unsigned Windows builds can update', () => {
+  it('offers the first four-part release to an existing Windows install', async () => {
+    const config = loadBuilderConfig()
+    expect(config.releaseInfo.releaseName).toBe(PRODUCT_VERSION)
+    const feed = { ...config.releaseInfo, version: require(join(SHELL, 'package.json')).version }
+    const available = await NsisUpdater.prototype['isUpdateAvailable'].call(
+      {
+        currentVersion: '0.15.23',
+        allowDowngrade: false,
+        isUpdateSupported: () => true,
+        isUserWithinRollout: () => true,
+      } as unknown as NsisUpdater,
+      feed,
+    )
+    expect(available).toBe(true)
+  })
+
   /**
    * electron-updater 6.8.9, NsisUpdater.verifySignature: the downloaded
    * installer's Authenticode signature is compared against `publisherName`
@@ -129,7 +146,7 @@ describe('macOS builds carry no Apple Developer ID', () => {
       { target: 'zip', arch: ['arm64', 'x64'] },
     ])
     // each dmg names its CPU, the x64 one included
-    expect(config.dmg.artifactName).toBe('tandem-office-${version}-${arch}.${ext}')
+    expect(config.dmg.artifactName).toBe(`tandem-office-${PRODUCT_VERSION}-\${arch}.\${ext}`)
     expect(config.mac.identity).toBe('-')
   })
 })

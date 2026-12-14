@@ -1,4 +1,7 @@
+import productVersion from './product-version.json'
 import { brandText } from './product'
+
+export const PRODUCT_VERSION = productVersion.version
 
 export type Lang =
   | 'zh'

@@ -1,3 +1,4 @@
+import { PRODUCT_VERSION } from '@genoffice/i18n'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -95,21 +96,20 @@ describe('packaged CLI version agreement', () => {
     await config.beforePack({ electronPlatformName: 'linux' })
     expect(rebuilds).toHaveLength(1)
     expect(rebuilds[0].script.replace(/\\/g, '/').endsWith('packages/cli/build.mjs')).toBe(true)
-    expect(rebuilds[0].appVersion).toBe(shellPackage.version)
+    expect(rebuilds[0].appVersion).toBe(PRODUCT_VERSION)
   })
 
-  it('uses the release version electron-builder injects into extraMetadata', async () => {
+  it('keeps the public CLI version when the internal package version is overridden', async () => {
     const { config, rebuilds } = loadConfig({
-      baked: shellPackage.version,
+      baked: PRODUCT_VERSION,
       extraMetadataVersion: '0.5.149',
     })
     await config.beforePack({ electronPlatformName: 'linux' })
-    expect(rebuilds).toHaveLength(1)
-    expect(rebuilds[0].appVersion).toBe('0.5.149')
+    expect(rebuilds).toEqual([])
   })
 
   it('leaves an already matching bundle alone', async () => {
-    const { config, rebuilds } = loadConfig({ baked: shellPackage.version })
+    const { config, rebuilds } = loadConfig({ baked: PRODUCT_VERSION })
     await config.beforePack({ electronPlatformName: 'linux' })
     expect(rebuilds).toEqual([])
   })
@@ -123,7 +123,7 @@ describe('packaged CLI version agreement', () => {
   })
 
   it('packages the CLI bundle whose version the check reads', () => {
-    const { config } = loadConfig({ baked: shellPackage.version })
+    const { config } = loadConfig({ baked: PRODUCT_VERSION })
     const shipped = (config as unknown as { extraResources: Array<{ from: string }> })
       .extraResources
     expect(shipped.some((entry) => entry.from === CLI_BUNDLE_REL)).toBe(true)

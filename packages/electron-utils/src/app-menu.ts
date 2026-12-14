@@ -2,7 +2,7 @@
 /// English-only and (for role:'windowMenu' on Windows/Linux) follow macOS
 /// conventions (Zoom, Ctrl+M minimize, Bring All to Front).
 import type { MenuItemConstructorOptions, WebContents } from 'electron'
-import { brandText, getUiLang, PRODUCT_NAME, productName } from '@genoffice/i18n'
+import { PRODUCT_VERSION, brandText, getUiLang, PRODUCT_NAME, productName } from '@genoffice/i18n'
 import { baseLang, contextMenuLabels, type ContextMenuLabels } from './context-menu'
 
 export interface AppMenuLabels extends ContextMenuLabels {
@@ -620,8 +620,8 @@ export function aboutMenuItem(labels: AppMenuLabels): MenuItemConstructorOptions
   return {
     label: labels.about,
     click: async () => {
-      const { app, dialog, clipboard } = await import('electron')
-      const version = app.getVersion()
+      const { dialog, clipboard } = await import('electron')
+      const version = PRODUCT_VERSION
       const canCheck = updateCheckInvoker !== null
       const name = productName(getUiLang())
       const { response } = await dialog.showMessageBox({

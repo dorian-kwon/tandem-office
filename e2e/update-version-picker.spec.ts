@@ -1,3 +1,4 @@
+import { PRODUCT_VERSION } from '@genoffice/i18n'
 import { expect, test } from '@playwright/test'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
 
@@ -15,7 +16,9 @@ test('@release-smoke opens the split update menu and prepares a selected version
     await toggle.click()
     const picker = page.getByRole('group', { name: 'Other versions' })
     await expect(picker.getByRole('button')).toHaveCount(5)
-    await expect(picker.getByRole('button', { name: /Current/ })).toBeDisabled()
+    await expect(
+      picker.getByRole('button', { name: new RegExp(PRODUCT_VERSION.replace(/[.]/g, '\\.')) }),
+    ).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(picker).toBeHidden()
     await expect(toggle).toBeFocused()

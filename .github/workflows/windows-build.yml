@@ -136,12 +136,14 @@ jobs:
             "$dir/resources/cli/ieumoffice.cmd"; do
             test -f "$bin" || { echo "missing: $bin"; exit 1; }
           done
-          version=$(node -p "require('./apps/shell/package.json').version")
+          version=$(node -p "require('./packages/i18n/src/product-version.json').version")
+          internal=$(node -p "require('./apps/shell/package.json').version")
           installer="apps/shell/release/tandem-office-Setup-$version.exe"
           feed="apps/shell/release/latest.yml"
           test -f "$installer" || { echo "missing: $installer"; exit 1; }
           test -f "$feed" || { echo "missing: $feed"; exit 1; }
-          built=$(sed -n 's/^version: *//p' "$feed" | tr -d "'\"")
+          built=$(sed -n 's/^releaseName: *//p' "$feed" | tr -d "'\"")
+          [ "$(sed -n 's/^version: *//p' "$feed")" = "$internal" ] || exit 1
           [ "$built" = "$version" ] || { echo "latest.yml says $built, package.json $version"; exit 1; }
           grep -q "^path: tandem-office-Setup-$version.exe$" "$feed" || { echo "latest.yml path does not name the installer"; exit 1; }
           # an accidentally signed release would lock later updates to that signer
@@ -159,7 +161,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "not a version tag: $TAG"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(-[1-9][0-9]*)?(-beta\.[1-9][0-9]*)?$ ]] || { echo "not a version tag: $TAG"; exit 1; }
           feed="apps/shell/release/latest.yml"
           notes="$RUNNER_TEMP/release-notes.html"
           gh api -H "Accept: application/vnd.github.html+json" "repos/$GH_REPO/releases/tags/$TAG" --jq '.body_html // ""' > "$notes"
@@ -168,7 +170,7 @@ jobs:
           if [ -n "$(tr -d '[:space:]' < "$notes")" ]; then
             grep -q '^releaseNotes: "' "$feed" || { echo "the release notes did not reach latest.yml"; exit 1; }
           fi
-          built=$(sed -n 's/^version: *//p' "$feed" | tr -d "'\"")
+          built=$(sed -n 's/^releaseName: *//p' "$feed" | tr -d "'\"")
           [ "v$built" = "$TAG" ] || { echo "latest.yml says $built, the release is $TAG"; exit 1; }
 
       # The packaged app itself, run without a window: a Markdown and a CSV file
@@ -229,9 +231,9 @@ jobs:
         run: |
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" --name ieumoffice-windows-x64 --dir windows
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "not a version tag: $TAG"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(-[1-9][0-9]*)?(-beta\.[1-9][0-9]*)?$ ]] || { echo "not a version tag: $TAG"; exit 1; }
           gh release view "$TAG" >/dev/null || { echo "no release $TAG: publish it first"; exit 1; }
-          built=$(sed -n 's/^version: *//p' windows/latest.yml | tr -d "'\"")
+          built=$(sed -n 's/^releaseName: *//p' windows/latest.yml | tr -d "'\"")
           [ "v$built" = "$TAG" ] || { echo "built $built, but the release is $TAG"; exit 1; }
           gh release upload "$TAG" windows/tandem-office-Setup-*.exe windows/tandem-office-Setup-*.exe.blockmap windows/latest.yml --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name'

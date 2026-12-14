@@ -17,7 +17,7 @@ import { createUpdateLog, UPDATE_LOG_FILE } from './update-log'
 import type { UpdateLogger } from './update-log'
 import { reopenedByInstaller, requestUpdateRestart, updateRestartRequested } from './update-restart'
 import type { AppUpdater, UpdateInfo } from 'electron-updater'
-import { createI18n, getUiLang, htmlLang } from '@genoffice/i18n'
+import { PRODUCT_VERSION, createI18n, getUiLang, htmlLang } from '@genoffice/i18n'
 import {
   GITHUB_LATEST_RELEASE_URL,
   GITHUB_REPO_NAME,
@@ -44,6 +44,7 @@ import {
 import { normalizeReleaseNotes } from './update-notes'
 import { noteActivity } from './activity-trail'
 import {
+  feedProductVersion,
   fetchRecentVersions,
   type VersionCandidate,
   type VersionPlatform,
@@ -799,7 +800,7 @@ function initialState(
   return {
     phase: 'available',
     version,
-    currentVersion: app.getVersion(),
+    currentVersion: PRODUCT_VERSION,
     percent: 0,
     lang: htmlLang(getUiLang()),
     strings: uiStrings(),
@@ -899,7 +900,7 @@ export async function checkForUpdatesNow(): Promise<void> {
     const { response } = await dialog.showMessageBox({
       type: 'info',
       title: tUpd(lang, 'updTitle'),
-      message: tUpd(lang, 'updUpToDate', { version: app.getVersion() }),
+      message: tUpd(lang, 'updUpToDate', { version: PRODUCT_VERSION }),
       buttons: ['OK', ...(openVersionPicker ? [versionLabel] : [])],
       defaultId: 0,
       cancelId: 0,
@@ -933,7 +934,7 @@ function createVersionActions(
     },
     async onSelectVersion(version: string): Promise<SelectUpdateVersionResult> {
       if (
-        version === app.getVersion() ||
+        version === PRODUCT_VERSION ||
         !offered ||
         offered.generation !== versionCatalogGeneration
       )
@@ -986,7 +987,7 @@ export function initAutoUpdater(
   }
   versionChannel = initialChannel
   const showCurrentVersion = (actions: ReturnType<typeof createVersionActions>) => {
-    const version = app.getVersion()
+    const version = PRODUCT_VERSION
     const state = initialState(version)
     showUpdateWindow(
       getWindow(),
@@ -1024,7 +1025,7 @@ export function initAutoUpdater(
   // the installer passes --updated when it reopens the app after an update;
   // without it this launch was the user's own
   const launchedBy = reopenedByInstaller() ? ', reopened by the installer' : ''
-  log('running', app.getVersion(), 'on the', initialChannel, `channel${launchedBy}`)
+  log('running', PRODUCT_VERSION, 'on the', initialChannel, `channel${launchedBy}`)
   selectChannel(initialChannel)
   autoUpdater.autoDownload = false
   // The window shows what changed before the user starts the download
@@ -1068,7 +1069,7 @@ export function initAutoUpdater(
   // gets one more try; a second one that failed goes to the download page
   // (update-attempt.ts). A record with nothing left to say goes.
   const previousAttempt = readInstallAttempt(dataDir)
-  const failedInstall = installDidNotApply(previousAttempt, app.getVersion())
+  const failedInstall = installDidNotApply(previousAttempt, PRODUCT_VERSION)
     ? previousAttempt
     : null
   const installFailures: InstallFailureLevel = installFailureLevel(failedInstall)
@@ -1078,10 +1079,10 @@ export function initAutoUpdater(
       failedInstall.version,
       failedInstall.visible ? 'in its own window' : 'silently',
       'did not update',
-      app.getVersion(),
+      PRODUCT_VERSION,
     )
   } else if (previousAttempt) {
-    log('the installer started for', previousAttempt.version, 'has run; now', app.getVersion())
+    log('the installer started for', previousAttempt.version, 'has run; now', PRODUCT_VERSION)
     clearInstallAttempt(dataDir)
   }
 
@@ -1105,7 +1106,7 @@ export function initAutoUpdater(
     // the files being replaced (decision 0077).
     const visible = process.platform === 'win32'
     const tries = nextAttemptTries(failedInstall, version)
-    recordInstallAttempt(dataDir, { version, fromVersion: app.getVersion(), visible, tries })
+    recordInstallAttempt(dataDir, { version, fromVersion: PRODUCT_VERSION, visible, tries })
     log(
       'starting the installer for',
       version,
@@ -1204,7 +1205,7 @@ export function initAutoUpdater(
         generation !== downloadGen ||
         catalogGeneration !== versionCatalogGeneration ||
         !result?.isUpdateAvailable ||
-        result.updateInfo.version !== candidate.version
+        feedProductVersion(result.updateInfo) !== candidate.version
       )
         return 'unavailable'
       pinnedUpdater = updater
@@ -1285,18 +1286,19 @@ export function initAutoUpdater(
   }
 
   autoUpdater.on('update-available', (info: UpdateInfo) => {
-    if (pinnedUpdater || preparingVersion || info.version === dismissedVersion) return
-    const sameVersionRecheck = info.version === latestSeenVersion
+    const version = feedProductVersion(info)
+    if (pinnedUpdater || preparingVersion || version === dismissedVersion) return
+    const sameVersionRecheck = version === latestSeenVersion
     // progress/downloaded/error events carry no version, so a newer release
     // landing while the previous one is downloading or already downloaded
     // stays out until that flow ends (it installs on quit and the next launch
     // picks up the newer one); it must not hijack the open window
     if (!sameVersionRecheck && (downloadInFlight || phase === 'downloaded')) {
-      log('update available:', info.version, 'ignored while', latestSeenVersion, 'is', phase)
+      log('update available:', version, 'ignored while', latestSeenVersion, 'is', phase)
       // an explicit check still owes feedback: bring back the flow in progress
       // (a background recheck stays quiet)
       if (manualCheckInFlight && !isUpdateWindowOpen()) {
-        showUpdateWindow(getWindow(), windowState(latestSeenVersion ?? info.version), actions)
+        showUpdateWindow(getWindow(), windowState(latestSeenVersion ?? version), actions)
       }
       return
     }
@@ -1316,14 +1318,14 @@ export function initAutoUpdater(
       // notes with a notes-less repeat
       latestSeenNotes = normalizeReleaseNotes(info.releaseNotes) ?? latestSeenNotes
     }
-    latestSeenVersion = info.version
-    log('update available:', info.version)
+    latestSeenVersion = version
+    log('update available:', version)
     // a periodic recheck resolving to the version the open dialog already
     // shows must not reset its phase to 'available' — that would wipe an
     // in-progress download or a terminal 'manual' fallback back to the
     // "Update Now" offer
     if (sameVersionRecheck && isUpdateWindowOpen()) return
-    showUpdateWindow(getWindow(), windowState(info.version), actions)
+    showUpdateWindow(getWindow(), windowState(version), actions)
   })
 
   function observeDownload(updater: AppUpdater): void {
@@ -1338,12 +1340,13 @@ export function initAutoUpdater(
     })
 
     updater.on('update-downloaded', (info: UpdateInfo) => {
+      const version = feedProductVersion(info)
       if (activeUpdater() !== updater) return
-      if (info.version !== latestSeenVersion) {
-        log('downloaded:', info.version, 'ignored (stale after channel switch)')
+      if (version !== latestSeenVersion) {
+        log('downloaded:', version, 'ignored (stale after channel switch)')
         return
       }
-      log('downloaded:', info.version)
+      log('downloaded:', version)
       downloadInFlight = false
       failedAttempts = 0
       setPhase({ phase: 'downloaded', percent: 100, visibleInstall: adminPromptExpected() })
@@ -1351,7 +1354,7 @@ export function initAutoUpdater(
       // unseen, in Settings > About: bring "Restart & Install" back, without
       // taking the focus from whatever the user is typing in.
       if (!isUpdateWindowOpen()) {
-        showUpdateWindow(getWindow(), windowState(info.version), actions, { inactive: true })
+        showUpdateWindow(getWindow(), windowState(version), actions, { inactive: true })
       }
     })
   }
@@ -1370,11 +1373,11 @@ export function initAutoUpdater(
 function initFakeUpdate(getWindow: () => BrowserWindow | null, version: string): void {
   let timer: NodeJS.Timeout | null = null
   let pickedVersion: string | null = null
-  const recentVersions = [...new Set([version, app.getVersion(), '9.9.8', '9.9.7', '9.9.6'])]
+  const recentVersions = [...new Set([version, PRODUCT_VERSION, '9.9.8', '9.9.7', '9.9.6'])]
   const actions = {
     onListVersions: async () => recentVersions.map((version) => ({ version, prerelease: false })),
     onSelectVersion: async (version: string): Promise<SelectUpdateVersionResult> => {
-      if (version === app.getVersion() || !recentVersions.includes(version)) return 'unavailable'
+      if (version === PRODUCT_VERSION || !recentVersions.includes(version)) return 'unavailable'
       pickedVersion = version
       fakeShowAgain?.()
       return 'selected'

@@ -1,3 +1,4 @@
+import { PRODUCT_VERSION } from '@genoffice/i18n'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -181,12 +182,12 @@ describe('coexistence with the upstream app on one machine', () => {
     expect(config.productName).not.toBe(UPSTREAM.productName)
     // the downloaded files carry the name without spaces: GitHub Releases
     // rewrites spaces in asset names and the update feed must match the file
-    expect(config.nsis.artifactName).toBe('tandem-office-Setup-${version}.${ext}')
+    expect(config.nsis.artifactName).toBe(`tandem-office-Setup-${PRODUCT_VERSION}.\${ext}`)
     expect(loadBuilderConfig({ GENOFFICE_WIN_ARM64: '1' }).nsis.artifactName).toBe(
-      'tandem-office-Setup-${version}-arm64.${ext}',
+      `tandem-office-Setup-${PRODUCT_VERSION}-arm64.\${ext}`,
     )
-    expect(config.appImage.artifactName).toBe('tandem-office-${version}.${ext}')
-    expect(config.mac.artifactName).toBe('tandem-office-${version}-${arch}-mac.${ext}')
+    expect(config.appImage.artifactName).toBe(`tandem-office-${PRODUCT_VERSION}.\${ext}`)
+    expect(config.mac.artifactName).toBe(`tandem-office-${PRODUCT_VERSION}-\${arch}-mac.\${ext}`)
     for (const name of [
       config.nsis.artifactName,
       config.appImage.artifactName,
@@ -201,9 +202,9 @@ describe('coexistence with the upstream app on one machine', () => {
     expect(shellPackage.desktopName).toBe('tandem-office.desktop')
     expect(config.linux.executableName).toBe('tandem-office')
     expect(config.deb.packageName).toBe('tandem-office')
-    expect(config.deb.artifactName).toBe('tandem-office_${version}_${arch}.deb')
+    expect(config.deb.artifactName).toBe(`tandem-office_${PRODUCT_VERSION}_\${arch}.deb`)
     expect(config.rpm.packageName).toBe('tandem-office')
-    expect(config.rpm.artifactName).toBe('tandem-office-${version}.${arch}.rpm')
+    expect(config.rpm.artifactName).toBe(`tandem-office-${PRODUCT_VERSION}.\${arch}.rpm`)
   })
 
   it('keeps its settings and data in its own folders', () => {

@@ -265,16 +265,6 @@ const CLI_BUILD_REL = '../../packages/cli/build.mjs'
 const CLI_VERSION_ENV = 'GENOFFICE_APP_VERSION'
 const CLI_VERSION_BANNER = /^const __cliAppVersion = ("(?:[^"\\]|\\.)*");$/m
 
-/**
- * The version the packaged app reports: CI's -c.extraMetadata.version deep-merges
- * into the block below, and without it electron-builder ships apps/shell/package.json.
- */
-function packagedAppVersion() {
-  const injected = config.extraMetadata && config.extraMetadata.version
-  if (typeof injected === 'string' && injected.trim()) return injected.trim()
-  return require('./package.json').version
-}
-
 function bundledCliVersion(bundlePath) {
   const baked = CLI_VERSION_BANNER.exec(readFileSync(bundlePath, 'utf-8'))
   if (!baked) return null
@@ -293,7 +283,7 @@ function bundledCliVersion(bundlePath) {
  */
 function ensureCliBundleCarriesAppVersion() {
   const bundlePath = join(__dirname, CLI_BUNDLE_REL)
-  const appVersion = packagedAppVersion()
+  const appVersion = productVersion
   if (bundledCliVersion(bundlePath) === appVersion) return
   execFileSync(process.execPath, [join(__dirname, CLI_BUILD_REL)], {
     stdio: 'inherit',
@@ -521,7 +511,14 @@ const FILE_ASSOCIATIONS = [
   },
 ]
 
+const { version: productVersion } = require(
+  join(__dirname, '../../packages/i18n/src/product-version.json'),
+)
+if (!/^\d+\.\d+\.\d+\.\d+(?:-[1-9]\d*)?(?:-beta\.[1-9]\d*)?$/.test(productVersion)) {
+  throw new Error('Invalid Tandem Office product version')
+}
 const config = {
+  releaseInfo: { releaseName: productVersion },
   appId: APP_ID,
   productName: PRODUCT_MACHINE_NAME,
   // Resolved from the installed electron package so dependency bumps can
@@ -698,7 +695,7 @@ const config = {
     // which a Mac install only reads for the version. Dual-arch packs ship the
     // same lipo fat xlsx-sidecar (see assertUniversalSidecar above).
     // the zip's name; the dmg has its own (config.dmg.artifactName below)
-    artifactName: `${PRODUCT_FILE_NAME}-\${version}-\${arch}-mac.\${ext}`,
+    artifactName: `${PRODUCT_FILE_NAME}-${productVersion}-\${arch}-mac.\${ext}`,
     target: [
       { target: 'dmg', arch: includeMacX64 ? ['arm64', 'x64'] : ['arm64'] },
       { target: 'zip', arch: includeMacX64 ? ['arm64', 'x64'] : ['arm64'] },
@@ -857,7 +854,7 @@ const config = {
   // treats successive releases as upgrades of the same package and never
   // collides with an upstream genoffice deb install.
   deb: {
-    artifactName: `${PRODUCT_FILE_NAME}_\${version}_\${arch}.deb`,
+    artifactName: `${PRODUCT_FILE_NAME}_${productVersion}_\${arch}.deb`,
     packageName: PACKAGED_APP_NAME,
     // Ubuntu 24.04 (and Debian 13) rebuilt part of the X/GTK stack for 64-bit
     // time_t and renamed those packages with a "t64" suffix: where the old
@@ -896,7 +893,7 @@ const config = {
   // the rpm is a GitHub-Release download only, so latest-linux.yml lists
   // AppImage + deb.
   rpm: {
-    artifactName: `${PRODUCT_FILE_NAME}-\${version}.\${arch}.rpm`,
+    artifactName: `${PRODUCT_FILE_NAME}-${productVersion}.\${arch}.rpm`,
     packageName: PACKAGED_APP_NAME,
     publish: null,
     afterInstall: 'build/linux-after-install.sh',
@@ -919,8 +916,8 @@ const config = {
     // no spaces: GitHub Releases rewrites them in asset names, and the update
     // feed must name the file exactly as it is downloaded
     artifactName: winArm64
-      ? `${PRODUCT_FILE_NAME}-Setup-\${version}-arm64.\${ext}`
-      : `${PRODUCT_FILE_NAME}-Setup-\${version}.\${ext}`,
+      ? `${PRODUCT_FILE_NAME}-Setup-${productVersion}-arm64.\${ext}`
+      : `${PRODUCT_FILE_NAME}-Setup-${productVersion}.\${ext}`,
   },
   beforePack: async (context) => {
     ensurePlatformHelpers()
@@ -948,7 +945,7 @@ const config = {
     }
   },
   appImage: {
-    artifactName: `${PRODUCT_FILE_NAME}-\${version}.\${ext}`,
+    artifactName: `${PRODUCT_FILE_NAME}-${productVersion}.\${ext}`,
   },
   dmg: {
     sign: true,
@@ -1004,7 +1001,7 @@ config.dmg.sign = false
 // Every dmg names its CPU (decision 0065). electron-builder leaves the arch
 // out of an x64 name, which would make the Intel dmg the one without a label;
 // the arm64 name stays the one the site and the README point at.
-config.dmg.artifactName = `${PRODUCT_FILE_NAME}-\${version}-\${arch}.\${ext}`
+config.dmg.artifactName = `${PRODUCT_FILE_NAME}-${productVersion}-\${arch}.\${ext}`
 
 // Auto-update feed: the releases of the private repository. Always configured,
 // so every installer carries an app-update.yml and can update itself. No token is

@@ -3,6 +3,14 @@ import type { UpdateInfo } from 'electron-updater'
 import type { UpdateChannel } from '../shared/update-api'
 
 const RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO_SLUG}/releases`
+const PRODUCT_RELEASE = /^\d+\.\d+\.\d+\.\d+(?:-[1-9]\d*)?(?:-beta\.[1-9]\d*)?$/
+
+export function feedProductVersion(info: Pick<UpdateInfo, 'version' | 'releaseName'>): string {
+  return info.releaseName && PRODUCT_RELEASE.test(info.releaseName)
+    ? info.releaseName
+    : info.version
+}
+
 const VERSION_TAG = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?)$/
 const RECENT_VERSION_COUNT = 5
 
@@ -75,7 +83,9 @@ export function chooseRecentVersions(
   for (const release of ordered) {
     if (release.draft !== false || typeof release.prerelease !== 'boolean') continue
     if (release.prerelease && channel === 'stable') continue
-    const version = release.tag_name.length <= 80 && VERSION_TAG.exec(release.tag_name)?.[1]
+    const tag = release.tag_name
+    if (!tag.startsWith('v') || tag.length > 80) continue
+    const version = PRODUCT_RELEASE.test(tag.slice(1)) ? tag.slice(1) : VERSION_TAG.exec(tag)?.[1]
     if (!version || candidates.has(version) || !Array.isArray(release.assets)) continue
     const names = platformAssets(version, platform)
     if (!names) continue
@@ -126,7 +136,8 @@ export function versionAssetUrl(version: string, asset: ReleaseAsset, token: str
 export function validatePinnedVersion(candidate: VersionCandidate, info: UpdateInfo) {
   const file = Array.isArray(info?.files) && info.files.length === 1 ? info.files[0] : undefined
   if (
-    info?.version !== candidate.version ||
+    !info ||
+    feedProductVersion(info) !== candidate.version ||
     file?.url !== candidate.installer.name ||
     typeof file.sha512 !== 'string' ||
     !/^[A-Za-z0-9+/]{86}==$/.test(file.sha512)

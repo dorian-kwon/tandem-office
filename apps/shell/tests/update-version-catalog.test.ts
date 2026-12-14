@@ -40,6 +40,20 @@ describe('recent installable versions', () => {
     expect(chooseRecentVersions(releases, 'beta', target)[0]?.version).toBe('2.0.0-beta.1')
   })
 
+  it.each(['0.14.1.0', '0.14.1.0-1', '0.14.1.0-2'])(
+    'installs stable product release %s using its separate updater version',
+    (version) => {
+      const [candidate] = chooseRecentVersions([release(version)], 'stable', target)
+      expect(candidate?.version).toBe(version)
+      const file = { url: candidate!.installer.name, sha512: Buffer.alloc(64).toString('base64') }
+      const feed = { version: '0.15.24', releaseName: version, files: [file], releaseDate: '' }
+      expect(validatePinnedVersion(candidate!, feed)).toBe(file)
+      expect(() =>
+        validatePinnedVersion(candidate!, { ...feed, releaseName: '0.14.2.0' }),
+      ).toThrow()
+    },
+  )
+
   it('matches the installed platform and uses its existing manual install path', () => {
     const releases = [
       release('1.7.0'),

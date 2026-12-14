@@ -40,6 +40,12 @@ const openExternal = vi.hoisted(() => vi.fn())
 const showMessageBox = vi.hoisted(() =>
   vi.fn<(opts: unknown) => Promise<{ response: number }>>(() => Promise.resolve({ response: 0 })),
 )
+vi.mock('@genoffice/i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@genoffice/i18n')>()),
+  get PRODUCT_VERSION() {
+    return appState.version
+  },
+}))
 vi.mock('electron', () => ({
   app: {
     get isPackaged() {
@@ -517,6 +523,17 @@ describe('initAutoUpdater', () => {
     // strings are localized main-side and pushed into the window state
     expect(state.strings.title.length).toBeGreaterThan(0)
     expect(state.strings.install.length).toBeGreaterThan(0)
+  })
+
+  it('shows the product version from the feed through download completion', async () => {
+    const { initAutoUpdater } = await loadUpdater()
+    initAutoUpdater(() => null)
+    const feed = { version: '0.15.24', releaseName: '0.14.1.0-1' }
+    updaterState.listeners.get('update-available')!(feed)
+    expect(lastShownState().version).toBe(feed.releaseName)
+    lastShownActions().onDownload()
+    updaterState.listeners.get('update-downloaded')!(feed)
+    expect(pushUpdateState).toHaveBeenCalledWith(expect.objectContaining({ phase: 'downloaded' }))
   })
 
   it('starts the download and pushes progress when the user clicks download', async () => {

@@ -1,3 +1,4 @@
+import { PRODUCT_VERSION } from '@genoffice/i18n'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -231,7 +232,7 @@ function packWithNotice(notice: string | null, regenerated: string | null) {
               : fs.readdirSync(path),
           readFileSync: (path: string, encoding: BufferEncoding) => {
             if (String(path).endsWith('genoffice.cjs')) {
-              return `const __cliAppVersion = ${JSON.stringify(shellPackage.version)};\n`
+              return `const __cliAppVersion = ${JSON.stringify(PRODUCT_VERSION)};\n`
             }
             if (String(path).endsWith('THIRD-PARTY-NOTICES.txt')) {
               if (current === null) throw new Error('ENOENT')

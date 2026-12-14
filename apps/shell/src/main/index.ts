@@ -67,7 +67,14 @@ import menuEpubIcon1x from './assets/menu-epub.png?asset'
 import menuEpubIcon2x from './assets/menu-epub@2x.png?asset'
 import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
-import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
+import {
+  PRODUCT_VERSION,
+  createI18n,
+  isLang,
+  normalizeLang,
+  setUiLang,
+  type Lang,
+} from '@genoffice/i18n'
 import {
   DEV_USER_DATA_DIR_NAME,
   PRODUCT_CONTACT_EMAIL,
@@ -4729,7 +4736,7 @@ function ensureFolderWatchers(): void {
 async function openFeedbackSurvey(): Promise<void> {
   const lang = currentLang()
   const detail = feedbackDetails(lang, {
-    version: app.getVersion(),
+    version: PRODUCT_VERSION,
     os: `${platformLabel(process.platform)} ${release()}`,
     language: lang,
   })
@@ -4779,7 +4786,7 @@ async function openCrashReport(): Promise<void> {
     userDataDir: dataFolder,
     input: () => ({
       now: new Date(),
-      version: app.getVersion(),
+      version: PRODUCT_VERSION,
       electron: process.versions.electron ?? '',
       chrome: process.versions.chrome ?? '',
       os: `${platformLabel(process.platform)} ${release()}`,
@@ -6196,7 +6203,7 @@ function statEntries(paths: string[]): RecentEntry[] {
 }
 
 function registerHomeIpc(): void {
-  ipcMain.handle(HOME_CHANNELS.getAppVersion, (): string => app.getVersion())
+  ipcMain.handle(HOME_CHANNELS.getAppVersion, (): string => PRODUCT_VERSION)
 
   ipcMain.handle(HOME_CHANNELS.recents, (_event, query: unknown): RecentPage =>
     pageRecentPaths(readRecentFiles(), query, new Set(readStarredFiles())),
@@ -10452,7 +10459,7 @@ app.whenReady().then(async () => {
     applyMenu: (kind) => applyMenuFor(kind),
   })
   configureMcpRuntime({
-    version: app.getVersion(),
+    version: PRODUCT_VERSION,
     defaultSaveDir: () => defaultSaveDir(),
     openPath: (filePath) => routeDocumentPath(filePath),
     docsControl: mcpDocsControl,
