@@ -26,7 +26,7 @@ export function isFreeAiProvider(id: unknown): id is FreeAiProviderId {
  * first one OpenRouter still lists with tool support; free variants come and go
  * without notice.
  */
-export const OPENROUTER_FREE_MODELS: readonly string[] = [
+export const OPENROUTER_FREE_MODELS: readonly [string, ...string[]] = [
   'nvidia/nemotron-3-ultra-550b-a55b:free',
   'google/gemma-4-31b-it:free',
   'nvidia/nemotron-3.5-lightning:free',

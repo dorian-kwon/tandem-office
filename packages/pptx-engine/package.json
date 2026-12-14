@@ -22,10 +22,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@genoffice/agent-core": "*",
     "@genoffice/zip-gate": "*",
-    "fast-xml-parser": "^5.3.4",
-    "jszip": "^3.10.1",
-    "@genoffice/agent-core": "*"
+    "fast-xml-parser": "^5.12.1",
+    "jszip": "^3.10.1"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

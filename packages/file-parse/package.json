@@ -28,7 +28,7 @@
     "@genoffice/xmind-engine": "*",
     "@rhwp/core": "file:../../vendor/rhwp-core",
     "cfb": "^1.2.2",
-    "fast-xml-parser": "^5.3.4",
+    "fast-xml-parser": "^5.12.1",
     "jszip": "^3.10.1",
     "parse5": "^8.0.1",
     "pdfjs-dist": "^6.2.108",

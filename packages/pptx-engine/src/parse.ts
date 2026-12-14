@@ -478,13 +478,14 @@ function parseSpShape(
   const spPr = node['p:spPr'] ?? {}
   const nv = node['p:nvSpPr']
   const ph = nv?.['p:nvPr']?.['p:ph']
+  const hasPh = ph !== undefined
   const phType = ph?.['@_type']
   const phIdx = ph?.['@_idx'] != null ? String(ph['@_idx']) : undefined
   const name = nv?.['p:cNvPr']?.['@_name']
 
   let transform = parseXfrm(spPr['a:xfrm'])
   // Phase 2 fix: when a placeholder omits <a:xfrm>, geometry is backfilled from layout/master inheritance.
-  if (ph && lacksExt(spPr['a:xfrm'])) {
+  if (hasPh && lacksExt(spPr['a:xfrm'])) {
     const inherited = resolvePlaceholderTransform(
       ctx.layoutPlaceholders,
       ctx.masterPlaceholders,
@@ -513,7 +514,7 @@ function parseSpShape(
   // layout/master; every other shape (text box or autoshape, on the slide, layout or master)
   // sits on presentation.xml defaultTextStyle — the master otherStyle is not consulted
   // (PowerPoint probe: defaultTextStyle 14pt / otherStyle 28pt → all seven shapes 14pt)
-  const phChain = ph
+  const phChain = hasPh
     ? placeholderStyleChain(
         ctx.layoutPlaceholders,
         ctx.masterPlaceholders,
@@ -531,12 +532,12 @@ function parseSpShape(
   const chainLayers = fontRefColor
     ? [{ levels: [{ color: fontRefColor }], src: 'shape style' }, ...phChain]
     : phChain
-  const phInsets = ph
+  const phInsets = hasPh
     ? resolvePlaceholderInsets(ctx.layoutPlaceholders, ctx.masterPlaceholders, phType, phIdx)
     : undefined
   const text = txBody ? parseTextBody(txBody, ctx, chainLayers, phInsets) : undefined
   // bodyPr anchor inherits along the placeholder chain (e.g. master titles anchor="ctr")
-  if (ph && text && !text.anchor) {
+  if (hasPh && text && !text.anchor) {
     const inherited = resolvePlaceholderAnchor(
       ctx.layoutPlaceholders,
       ctx.masterPlaceholders,
@@ -545,7 +546,7 @@ function parseSpShape(
     )
     if (inherited) text.anchor = inherited
   }
-  if (ph && text && text.anchorCtr == null) {
+  if (hasPh && text && text.anchorCtr == null) {
     const inherited = resolvePlaceholderAnchorCtr(
       ctx.layoutPlaceholders,
       ctx.masterPlaceholders,
@@ -608,7 +609,7 @@ function parseSpShape(
   }
 
   // Placeholder fill inheritance: layout, then master spPr fill (blip rIds resolve in that part's rels)
-  if (fill === undefined && ph) {
+  if (fill === undefined && hasPh) {
     const inh = resolvePlaceholderFillSpPr(
       ctx.layoutPlaceholders,
       ctx.masterPlaceholders,
@@ -634,13 +635,13 @@ function parseSpShape(
     anchor,
     transform,
     // <p:ph> without a type (content placeholder) defaults to body per ECMA
-    placeholder: ph ? (phType ?? 'body') : undefined,
+    placeholder: hasPh ? (phType ?? 'body') : undefined,
     ...(txBox ? { txBox: true } : {}),
     name,
     presetGeometry,
     ...(adjust ? { adjust } : {}),
     ...(customGeometry ? { customGeometry } : {}),
-    ...(!presetGeometry && !customGeometry && !ph ? { noGeometry: true as const } : {}),
+    ...(!presetGeometry && !customGeometry && !hasPh ? { noGeometry: true as const } : {}),
     fill,
     ...(useBgFill ? { useBgFill: true } : {}),
     ...(fillOverlay && fillOverlay.type !== 'none' ? { fillOverlay } : {}),
@@ -1194,12 +1195,13 @@ function parsePicture(
   let transform = parseXfrm(spPr['a:xfrm'])
   // Pictures dropped into a placeholder may omit <a:xfrm> entirely; geometry comes from layout/master
   const picPh = node['p:nvPicPr']?.['p:nvPr']?.['p:ph']
-  if (picPh && lacksExt(spPr['a:xfrm'])) {
+  const hasPicPh = picPh !== undefined
+  if (hasPicPh && lacksExt(spPr['a:xfrm'])) {
     const inherited = resolvePlaceholderTransform(
       ctx.layoutPlaceholders,
       ctx.masterPlaceholders,
-      picPh['@_type'],
-      picPh['@_idx'] != null ? String(picPh['@_idx']) : undefined,
+      picPh?.['@_type'],
+      picPh?.['@_idx'] != null ? String(picPh['@_idx']) : undefined,
     )
     if (inherited) transform = withInheritedExt(spPr['a:xfrm'], transform, inherited)
   }
@@ -1215,12 +1217,12 @@ function parsePicture(
   let picAdjust = parseAvLst(spPr['a:prstGeom']?.['a:avLst'])
   // Placeholder pictures without their own geometry clip to the layout/master
   // placeholder's shape (e.g. a parallelogram picture placeholder)
-  if (!picGeom && !spPr['a:custGeom'] && picPh) {
+  if (!picGeom && !spPr['a:custGeom'] && hasPicPh) {
     const inheritedGeom = resolvePlaceholderPresetGeom(
       ctx.layoutPlaceholders,
       ctx.masterPlaceholders,
-      picPh['@_type'],
-      picPh['@_idx'] != null ? String(picPh['@_idx']) : undefined,
+      picPh?.['@_type'],
+      picPh?.['@_idx'] != null ? String(picPh['@_idx']) : undefined,
     )
     if (inheritedGeom) {
       picGeom = inheritedGeom.prst
@@ -3881,10 +3883,10 @@ function parseParagraph(
   if (pPr['a:buNone'] !== undefined) bullet = { type: 'none' }
   else if (pPr['a:buChar']?.['@_char'] != null) {
     bullet = { type: 'char', char: decodeNumericCharRefs(String(pPr['a:buChar']['@_char'])) }
-  } else if (pPr['a:buAutoNum']) {
+  } else if (pPr['a:buAutoNum'] !== undefined) {
     bullet = { type: 'number' }
-    if (pPr['a:buAutoNum']['@_type']) bullet.numType = String(pPr['a:buAutoNum']['@_type'])
-    const startAt = parseInt(pPr['a:buAutoNum']['@_startAt'], 10)
+    if (pPr['a:buAutoNum']?.['@_type']) bullet.numType = String(pPr['a:buAutoNum']['@_type'])
+    const startAt = parseInt(pPr['a:buAutoNum']?.['@_startAt'], 10)
     if (Number.isFinite(startAt) && startAt > 1)
       bullet.startAt = Math.min(startAt, MAX_AUTO_NUM_START)
   } else if (pPr['a:buBlip'] !== undefined) {
@@ -3904,10 +3906,8 @@ function parseParagraph(
       if (node) bullet.colorNodeXml = node
     }
     if (pPr['a:buFont']?.['@_typeface']) bullet.font = String(pPr['a:buFont']['@_typeface'])
-    if (pPr['a:buSzPct']?.['@_val']) {
-      const v = parseInt(pPr['a:buSzPct']['@_val'], 10)
-      if (Number.isFinite(v)) bullet.sizePct = v / 1000
-    }
+    const buSzPct = percentPoints(pPr['a:buSzPct']?.['@_val'])
+    if (buSzPct != null) bullet.sizePct = buSzPct
     if (pPr['a:buSzPts']?.['@_val']) {
       const v = parseInt(pPr['a:buSzPts']['@_val'], 10)
       if (Number.isFinite(v)) bullet.sizePt = v / 100

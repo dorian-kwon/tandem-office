@@ -135,6 +135,9 @@ export interface PlaceholderGeom {
 /** Placeholder geometry table for one layer (layout or master). */
 export interface PlaceholderMap {
   entries: PlaceholderGeom[]
+  /** Every placeholder in the part, including ones that set nothing and so have no entry.
+   *  The text style chain needs to know the inherited-from placeholder exists. */
+  present?: Array<{ type: string; idx: string }>
 }
 
 const TITLE_TYPES = new Set(['title', 'ctrTitle'])
@@ -226,12 +229,14 @@ export function parsePlaceholderMap(
       frame: false,
     })),
   ]
+  const present: Array<{ type: string; idx: string }> = []
   for (const { node: sp, nvKey, frame } of shapes) {
     const phRaw = asXmlNode(asXmlNode(sp[nvKey])['p:nvPr'])['p:ph']
-    if (!phRaw) continue
+    if (phRaw === undefined) continue
     const ph = asXmlNode(phRaw)
     const type = String(ph['@_type'] ?? 'body')
     const idx = ph['@_idx'] != null ? String(ph['@_idx']) : ''
+    present.push({ type, idx })
     const spPr = asXmlNode(sp['p:spPr'])
     const transform = frame ? parseXfrmNode(sp['p:xfrm']) : parseXfrmNode(spPr['a:xfrm'])
     const textStyle = parseLstStyleLevels(asXmlNode(sp['p:txBody'])['a:lstStyle'], theme, src)
@@ -273,7 +278,7 @@ export function parsePlaceholderMap(
       ...(presetGeom ? { presetGeom } : {}),
     })
   }
-  return { entries }
+  return { entries, present }
 }
 
 // ── lstStyle / txStyles text style parsing ───────────────────────────
@@ -335,7 +340,7 @@ function parseLvlPPr(
   if (pPr['a:buNone'] !== undefined) out.bullet = { type: 'none' }
   else if (buChar != null) {
     out.bullet = { type: 'char', char: decodeNumericCharRefs(String(buChar)) }
-  } else if (pPr['a:buAutoNum']) {
+  } else if (pPr['a:buAutoNum'] !== undefined) {
     out.bullet = { type: 'number' }
     const an = asXmlNode(pPr['a:buAutoNum'])
     if (an['@_type'] != null) out.bullet.numType = String(an['@_type'])
@@ -356,8 +361,8 @@ function parseLvlPPr(
     if (buFont) out.bullet.font = buFont
     const buColor = resolveColorNode(pPr['a:buClr'], theme)
     if (buColor) out.bullet.color = buColor
-    const buSz = asXmlNode(pPr['a:buSzPct'])['@_val']
-    if (buSz != null) out.bullet.sizePct = (parseInt(String(buSz), 10) || 0) / 1000
+    const buSzPct = percentPoints(asXmlNode(pPr['a:buSzPct'])['@_val'])
+    if (buSzPct != null) out.bullet.sizePct = buSzPct
     const buSzPts = asXmlNode(pPr['a:buSzPts'])['@_val']
     if (buSzPts != null) out.bullet.sizePt = (parseInt(String(buSzPts), 10) || 0) / 100
   }
@@ -487,7 +492,11 @@ export function parseMasterTextStyles(
  *  `<p:ph type="obj" idx="1"/>`), so it stays — but it skips FUNCTION_TYPES, since those
  *  never render slide text and would otherwise donate their style by index collision.
  *  findInMap's geometry step applies the same skip, so style and geometry resolve to the
- *  same placeholder. */
+ *  same placeholder.
+ *  When the layer holds the placeholder this one inherits from (matched by idx) but that
+ *  placeholder has no lstStyle, the chain continues to the next layer — it must not borrow
+ *  a same-type sibling's style (Keynote layouts pair an unstyled body idx="1" with a
+ *  buNone body idx="21"; PowerPoint still shows the master bodyStyle bullets). */
 function findStyleInMap(
   map: PlaceholderMap | undefined,
   type: string | undefined,
@@ -496,6 +505,13 @@ function findStyleInMap(
   if (!map || map.entries.length === 0) return undefined
   const t = type ?? 'body'
   const i = idx ?? ''
+  if (i !== '') {
+    const ids = map.present ?? map.entries
+    const own =
+      ids.find((e) => e.type === t && e.idx === i) ??
+      ids.find((e) => e.idx === i && !FUNCTION_TYPES.has(e.type))
+    if (own) return map.entries.find((e) => e.type === own.type && e.idx === own.idx)?.textStyle
+  }
   const styled = map.entries.filter((e) => e.textStyle)
   let hit = styled.find((e) => e.type === t && e.idx === i)
   if (!hit && i !== '') hit = styled.find((e) => e.idx === i && !FUNCTION_TYPES.has(e.type))
