@@ -9,6 +9,11 @@
 !include "WinMessages.nsh"
 !include "StrFunc.nsh"
 
+; electron-builder supplies the updater's three-part VERSION. Its NSIS
+; templates use VERSION for the wizard footer and Installed Apps entry.
+!searchparse /file "${PROJECT_DIR}/../../packages/i18n/src/product-version.json" '"version": "' TANDEM_DISPLAY_VERSION '"'
+!define /redef VERSION "${TANDEM_DISPLAY_VERSION}"
+
 !define GENOFFICE_PATH_MAX 7900
 
 ; Scope templates to our ProgIDs (electron-builder uses win.fileAssociations.name).
