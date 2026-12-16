@@ -47,7 +47,9 @@ Windows SDK는 스캔 문서 글자 인식 도우미(`win-ocr.exe`)를 만들 �
 
 예를 들어 이음 `0.14.1` 그대로면 `0.14.1.0`, 첫 자체 수정판은 `0.14.1.0-1`, 다음 수정판은 `0.14.1.0-2`입니다. 숫자 접미사가 붙은 버전도 정식 릴리스로 게시합니다. GitHub 태그는 공개 버전 앞에 `v`를 붙이고, 설치 파일과 업데이트 피드의 `releaseName`에는 공개 버전을 씁니다.
 
-자동 업데이트 순서는 `apps/shell/package.json`의 `version`과 `latest.yml`의 `version`으로 판단합니다. 매 릴리스마다 이전 배포보다 큰 세 자리 번호를 부여하고 `package-lock.json`의 `apps/shell`에도 같은 값을 기록합니다. 첫 전환판의 내부 버전은 `0.15.24`입니다. 기존 Windows 앱은 이 번호로 업데이트를 받습니다. 전환 후 앱은 공개 버전까지 비교해 이전 판을 자동으로 권하지 않습니다. 설치 목록에는 이음 기반 버전 중 현재 플랫폼에 설치할 수 있는 최근 다섯 판만 표시합니다.
+자동 업데이트 기준은 GitHub 릴리스 게시 시각(`published_at`, UTC 초 단위)입니다. 세 플랫폼의 릴리스 빌드는 같은 게시 시각을 피드의 `releaseDate`에 쓰고, 이 시각에서 만든 세 자리 번호를 설치본과 피드에 함께 넣습니다. 내부 번호를 손으로 올릴 필요가 없습니다. 같은 릴리스를 다시 빌드해도 같은 번호가 나오므로 새 업데이트를 알리려면 새 릴리스를 게시하세요. 기존 Windows 클라이언트는 전환 때 이 내부 번호를 표시하며, 새 클라이언트와 설치 목록은 공개 버전을 표시합니다. 설치 목록의 순서는 게시일 기준입니다.
+
+손으로 배포용 빌드를 만들 때도 게시한 태그의 시각을 먼저 지정합니다. Bash에서는 `export TANDEM_RELEASE_DATE="$(gh release view "$TAG" --json publishedAt --jq .publishedAt)"`로 설정한 후 빌드합니다. 게시 시각 없이 만든 파일은 로컬 시험용입니다.
 
 ## 4. 설치 파일 만들기
 
@@ -296,7 +298,7 @@ Linux판(64비트 x64)도 베타로 냅니다. Windows·Mac 설치 파일과 **�
 
 ```text
 0. Anthropic 상업 약관 동의 확인
-1. apps/shell/package.json 과 package-lock.json 의 버전 올리기 → 커밋, push
+1. packages/i18n/src/product-version.json 의 공개 버전 확인 → 커밋, push (내부 번호는 게시 시각으로 자동 결정)
 2. (손 빌드일 때만) Rust PATH 설정
 3. GitHub 릴리스: 태그 v<버전>, 본문만, pre-release 체크 없이 latest 로 → Publish (프리릴리스 단계 없음)
 4. Actions → Windows build → Run workflow(main, release_tag) → 설치 파일·latest.yml 이 그 릴리스에 붙었는지 확인 (붙는 순간 모든 사용자에게 나감)

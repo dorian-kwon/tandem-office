@@ -34,20 +34,30 @@ function loadBuilderConfig(env: Record<string, string> = {}) {
 }
 
 describe('unsigned Windows builds can update', () => {
-  it('offers the first four-part release to an existing Windows install', async () => {
-    const config = loadBuilderConfig()
-    expect(config.releaseInfo.releaseName).toBe(PRODUCT_VERSION)
-    const feed = { ...config.releaseInfo, version: require(join(SHELL, 'package.json')).version }
-    const available = await NsisUpdater.prototype['isUpdateAvailable'].call(
-      {
-        currentVersion: '0.15.23',
-        allowDowngrade: false,
-        isUpdateSupported: () => true,
-        isUserWithinRollout: () => true,
-      } as unknown as NsisUpdater,
-      feed,
-    )
-    expect(available).toBe(true)
+  it('compares publication times using the real updater, including when the display version drops', async () => {
+    const build = (date: string) => loadBuilderConfig({ TANDEM_RELEASE_DATE: date })
+    const old = build('2028-02-29T23:59:59Z')
+    const next = build('2028-03-01T00:00:00Z')
+    expect(next.releaseInfo).toEqual({
+      releaseName: PRODUCT_VERSION,
+      releaseDate: '2028-03-01T00:00:00Z',
+    })
+    const available = (installed: string, offered: typeof next, supported = true) =>
+      NsisUpdater.prototype['isUpdateAvailable'].call(
+        {
+          currentVersion: installed,
+          allowDowngrade: false,
+          isUpdateSupported: () => supported,
+          isUserWithinRollout: () => true,
+        } as unknown as NsisUpdater,
+        { ...offered.releaseInfo, releaseName: '0.1.0.0', version: offered.extraMetadata.version },
+      )
+    expect(await available('0.15.23', next)).toBe(true)
+    expect(await available(old.extraMetadata.version, next)).toBe(true)
+    expect(await available(next.extraMetadata.version, old)).toBe(false)
+    expect(await available(next.extraMetadata.version, next)).toBe(false)
+    expect(await available(old.extraMetadata.version, next, false)).toBe(false)
+    expect(() => build('2028-02-30T00:00:00Z')).toThrow()
   })
 
   /**

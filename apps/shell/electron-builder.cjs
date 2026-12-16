@@ -517,8 +517,12 @@ const { version: productVersion } = require(
 if (!/^\d+\.\d+\.\d+\.\d+(?:-[1-9]\d*)?(?:-beta\.[1-9]\d*)?$/.test(productVersion)) {
   throw new Error('Invalid Tandem Office product version')
 }
+const publishedAt = process.env.TANDEM_RELEASE_DATE
+const updateVersion = publishedAt
+  ? require(join(__dirname, '../../tools/release-clock.cjs')).updateVersionForDate(publishedAt)
+  : undefined
 const config = {
-  releaseInfo: { releaseName: productVersion },
+  releaseInfo: { releaseName: productVersion, ...(publishedAt && { releaseDate: publishedAt }) },
   appId: APP_ID,
   productName: PRODUCT_MACHINE_NAME,
   // Resolved from the installed electron package so dependency bumps can
@@ -1021,6 +1025,6 @@ config.publish = [
 
 // CI's "-c.extraMetadata.version=..." CLI override deep-merges with this block,
 // so the version and the packaged name survive together.
-config.extraMetadata = { name: PACKAGED_APP_NAME }
+config.extraMetadata = { name: PACKAGED_APP_NAME, ...(updateVersion && { version: updateVersion }) }
 
 module.exports = config

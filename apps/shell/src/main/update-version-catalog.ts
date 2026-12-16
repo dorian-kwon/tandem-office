@@ -11,28 +11,6 @@ export function feedProductVersion(info: Pick<UpdateInfo, 'version' | 'releaseNa
     : info.version
 }
 
-function versionParts(version: string): bigint[] | null {
-  const match = PRODUCT_RELEASE.exec(version)
-  if (!match) return null
-  const [, major, minor, patch, build, revision, beta] = match
-  return [major, minor, patch, build, revision ?? '0', beta ? '0' : '1', beta ?? '0'].map(BigInt)
-}
-
-function compareParts(a: bigint[], b: bigint[]): number {
-  for (const [i, part] of a.entries()) {
-    if (part !== b[i]) return part > b[i] ? 1 : -1
-  }
-  return 0
-}
-
-/** Older installations still use the feed's monotonically increasing internal version. */
-export function isForwardProductUpdate(installed: string, offered: string): boolean {
-  const current = versionParts(installed)
-  if (!current) return true
-  const next = versionParts(offered)
-  return next !== null && compareParts(next, current) > 0
-}
-
 const RECENT_VERSION_COUNT = 5
 
 export interface VersionPlatform {
@@ -123,10 +101,9 @@ export function chooseRecentVersions(
       installer,
       feed,
     })
+    if (candidates.size === RECENT_VERSION_COUNT) break
   }
   return [...candidates.values()]
-    .sort((a, b) => compareParts(versionParts(b.version)!, versionParts(a.version)!))
-    .slice(0, RECENT_VERSION_COUNT)
 }
 
 export async function fetchRecentVersions(

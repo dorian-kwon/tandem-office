@@ -45,7 +45,6 @@ import { normalizeReleaseNotes } from './update-notes'
 import { noteActivity } from './activity-trail'
 import {
   feedProductVersion,
-  isForwardProductUpdate,
   fetchRecentVersions,
   type VersionCandidate,
   type VersionPlatform,
@@ -897,11 +896,7 @@ export async function checkForUpdatesNow(): Promise<void> {
     }
     // an available update already opened the update window via the
     // 'update-available' handler; only "nothing new" needs a dialog here
-    if (
-      result?.isUpdateAvailable &&
-      isForwardProductUpdate(PRODUCT_VERSION, feedProductVersion(result.updateInfo))
-    )
-      return
+    if (result?.isUpdateAvailable) return
     const { response } = await dialog.showMessageBox({
       type: 'info',
       title: tUpd(lang, 'updTitle'),
@@ -1292,7 +1287,6 @@ export function initAutoUpdater(
 
   autoUpdater.on('update-available', (info: UpdateInfo) => {
     const version = feedProductVersion(info)
-    if (!isForwardProductUpdate(PRODUCT_VERSION, version)) return
     if (pinnedUpdater || preparingVersion || version === dismissedVersion) return
     const sameVersionRecheck = version === latestSeenVersion
     // progress/downloaded/error events carry no version, so a newer release

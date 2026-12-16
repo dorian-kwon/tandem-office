@@ -1,10 +1,6 @@
 import { PrivateGitHubProvider } from 'electron-updater/out/providers/PrivateGitHubProvider'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  chooseRecentVersions,
-  isForwardProductUpdate,
-  validatePinnedVersion,
-} from '../src/main/update-version-catalog'
+import { chooseRecentVersions, validatePinnedVersion } from '../src/main/update-version-catalog'
 import { pinnedVersionProvider } from '../src/main/update-pinned-provider'
 
 const target = { platform: 'win32', arch: 'x64', appImage: false } as const
@@ -165,19 +161,13 @@ it('reads the migration installer with the private GitHub provider used by legac
   expect(provider.resolveFiles(info)[0].url.href).toBe(assets[1].url)
 })
 
-it('orders revisions numerically and prevents automatic rollback after migration', () => {
-  const ascending = ['0.14.1.0', '0.14.1.0-2', '0.14.1.0-10-beta.1', '0.14.1.0-10', '0.14.2.0']
-  for (const [i, version] of ascending.entries()) {
-    expect(isForwardProductUpdate(version, '0.15.23')).toBe(false)
-    for (const [j, offered] of ascending.entries()) {
-      expect(isForwardProductUpdate(version, offered)).toBe(j > i)
-    }
-  }
-  expect(
-    chooseRecentVersions(
-      ascending.map((v) => release(v, { prerelease: v.includes('-beta.') })),
-      'beta',
-      target,
-    ).map((r) => r.version),
-  ).toEqual(ascending.reverse())
+it('lists a later publication first even when its product version is lower', () => {
+  const releases = [
+    release('1.0.0.0-10', { published_at: '2026-12-15T03:00:00Z' }),
+    release('0.9.0.0', { published_at: '2026-12-16T03:00:00Z' }),
+  ]
+  expect(chooseRecentVersions(releases, 'stable', target).map((r) => r.version)).toEqual([
+    '0.9.0.0',
+    '1.0.0.0-10',
+  ])
 })
