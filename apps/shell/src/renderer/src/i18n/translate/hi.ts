@@ -14,6 +14,7 @@ export const hi = {
   batchRerunAll: 'सभी का दोबारा अनुवाद करें',
   batchRetry: 'विफल दस्तावेज़ों का फिर अनुवाद करें',
   batchResume: 'रोके गए दस्तावेज़ों का अनुवाद जारी रखें',
+  batchInstructions: 'सभी चुने हुए दस्तावेज़ों के लिए अनुवाद निर्देश (वैकल्पिक)',
   batchSelectTitle: 'अनुवाद के लिए दस्तावेज़ चुनें',
   batchTranslateSelected: 'चुने हुए दस्तावेज़ों का अनुवाद करें',
   batchProgress: 'अनुवाद की प्रगति',

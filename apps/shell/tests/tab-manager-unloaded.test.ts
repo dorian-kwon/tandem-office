@@ -476,6 +476,21 @@ describe('loading on first activation', () => {
     )
   })
 
+  it('keeps a live document visible when the neighbour of a closed tab cannot load', async () => {
+    const survivor = manager.openDocsTab('/live.docx')
+    const failed = makeOpener()
+    failed.open.mockImplementation(() => {
+      throw new Error('missing document')
+    })
+    const neighbour = manager.addUnloadedTab(spec('docs', '/missing.docx', failed.opener))
+    const closing = manager.openDocsTab('/closing.docx')
+
+    await manager.closeTab(closing)
+
+    expect(activeId()).toBe(survivor)
+    expect(manager.isTabUnloaded(neighbour)).toBe(true)
+  })
+
   it('leaves the tab unloaded and the window as it was when the opener throws', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let fail = true

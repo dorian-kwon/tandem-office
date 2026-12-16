@@ -14,6 +14,7 @@ export const zhTW = {
   batchRerunAll: '全部重新翻譯',
   batchRetry: '重試失敗的文件',
   batchResume: '繼續翻譯已停止的文件',
+  batchInstructions: '適用於所有已選文件的翻譯指示（選填）',
   batchSelectTitle: '選擇要翻譯的文件',
   batchTranslateSelected: '翻譯所選文件',
   batchProgress: '翻譯進度',

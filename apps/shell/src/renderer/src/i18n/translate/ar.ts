@@ -14,6 +14,7 @@ export const ar = {
   batchRerunAll: 'إعادة ترجمة الكل',
   batchRetry: 'إعادة محاولة المستندات التي فشلت',
   batchResume: 'استئناف المستندات المتوقفة',
+  batchInstructions: 'تعليمات الترجمة لجميع المستندات المحددة (اختياري)',
   batchSelectTitle: 'اختيار المستندات للترجمة',
   batchTranslateSelected: 'ترجمة المحدد',
   batchProgress: 'تقدم الترجمة',

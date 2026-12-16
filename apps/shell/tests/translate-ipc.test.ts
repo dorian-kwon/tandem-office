@@ -1415,6 +1415,8 @@ describe('project batch translation', () => {
   )
 
   it('waits for a saved output before the next editor, and retries only unfinished documents', async () => {
+    const instructions = 'Keep product names in English.\nUse metric units.'
+    const received: string[] = []
     const order: string[] = []
     let release!: () => void
     const gate = new Promise<void>((r) => {
@@ -1423,8 +1425,16 @@ describe('project batch translation', () => {
     let fail = true
     let reportUnmeasuredEdit!: () => void
     const h = handlers({
-      runBatchEditor: async ({ file, outputPath, sourceLang, targetLang, report }) => {
+      runBatchEditor: async ({
+        file,
+        outputPath,
+        sourceLang,
+        targetLang,
+        report,
+        instructions,
+      }) => {
         expect([sourceLang, targetLang]).toEqual(['ko', 'en'])
+        received.push(instructions)
         order.push(file)
         report({ phase: 'translating', operations: 1, done: 1, total: 2 })
         if (file === 'first.md') {
@@ -1442,7 +1452,7 @@ describe('project batch translation', () => {
       await addPicked(h, dir, 'source', input)
     }
     await expect(h.batchStart({ dir, files: ['../outside.md'] }, 5)).rejects.toThrow()
-    await h.batchStart({ dir }, 5)
+    await h.batchStart({ dir, instructions }, 5)
     await vi.waitFor(() => expect(order).toEqual(['first.md']))
     await expect(h.batchStart({ dir }, 5)).rejects.toMatchObject({ code: 'TRANSLATE_BUSY' })
     await expect(h.removeMaterial({ dir, kind: 'source', file: 'first.md' })).rejects.toMatchObject(
@@ -1470,13 +1480,18 @@ describe('project batch translation', () => {
     await vi.waitFor(async () => expect((await h.batchStatus(dir))?.running).toBe(false))
     expect(order).toEqual(['first.md', 'second.md', 'second.md'])
     expect((await h.batchStatus(dir))?.items.map((i) => i.state)).toEqual(['saved', 'saved'])
+    expect(received).toHaveLength(3)
+    expect(received.every((context) => context.includes(instructions))).toBe(true)
+    await h.batchStart({ dir, files: ['second.md'] }, 5)
+    await vi.waitFor(async () => expect((await h.batchStatus(dir))?.running).toBe(false))
+    expect(received.at(-1)).not.toContain(instructions)
     writeFileSync(join(dir, 'source', 'first.md'), 'Changed outside the project')
     await h.batchStart({ dir, files: ['first.md'] }, 5)
     await vi.waitFor(async () => expect((await h.batchStatus(dir))?.running).toBe(false))
     expect((await h.batchStatus(dir))?.items).toMatchObject([
       { file: 'first.md', state: 'failed', error: expect.stringContaining('changed source') },
     ])
-    expect(order).toEqual(['first.md', 'second.md', 'second.md'])
+    expect(order).toEqual(['first.md', 'second.md', 'second.md', 'second.md'])
   })
 
   it('runs the exact follow-up after translation saves and can address all earlier outputs', async () => {

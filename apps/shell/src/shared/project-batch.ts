@@ -28,6 +28,7 @@ export interface ProjectBatchSnapshot {
   items: ProjectBatchItem[]
 }
 export interface ProjectBatchStart {
+  instructions?: string
   useWiki?: boolean
   dir: string
   files?: string[]

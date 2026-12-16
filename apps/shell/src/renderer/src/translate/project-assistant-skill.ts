@@ -56,7 +56,13 @@ const tools = [
   tool(
     'start_batch_translation',
     'Start sequential translation and saving for the requested files. Omit files to translate the whole project. Returns a queue status; the work continues in the project screen.',
-    { files: { type: 'array', items: string, minItems: 1 } },
+    {
+      files: { type: 'array', items: string, minItems: 1 },
+      instructions: {
+        type: 'string',
+        description: 'Any shared translation instructions from the person, in their own words.',
+      },
+    },
   ),
   tool(
     'translation_progress',
@@ -259,7 +265,12 @@ export function translationProjectSkill(actions: ProjectAssistantActions): Agent
             )
               throw new Error('Select listed source files.')
             output = batchReport(
-              await api.batchStart({ dir, ...wikiOption, ...(files ? { files } : {}) }),
+              await api.batchStart({
+                dir,
+                ...wikiOption,
+                ...(files ? { files } : {}),
+                ...(typeof data.instructions === 'string' && { instructions: data.instructions }),
+              }),
             )
             break
           }

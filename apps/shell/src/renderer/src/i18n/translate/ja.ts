@@ -14,6 +14,7 @@ export const ja = {
   batchRerunAll: 'すべて再翻訳',
   batchRetry: '失敗した文書を再試行',
   batchResume: '停止した文書の翻訳を再開',
+  batchInstructions: '選択したすべての文書に適用する翻訳指示（任意）',
   batchSelectTitle: '翻訳する文書を選択',
   batchTranslateSelected: '選択した文書を翻訳',
   batchProgress: '翻訳の進捗',

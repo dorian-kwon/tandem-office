@@ -1111,6 +1111,7 @@ it('runs a project batch through the PDF writer and OCR editor while keeping the
   const { default: JSZip } = await import('jszip')
   const docText = async (path: string) =>
     (await JSZip.loadAsync(await readFile(path))).file('word/document.xml')!.async('string')
+  const sharedInstructions = 'Use SI units in every report.'
   const runBatchEditor = vi.fn(async ({ outputPath }: { outputPath: string }) => {
     expect(await docText(outputPath)).toContain('Read text')
     writeFileSync(outputPath, await markdownToDocx('Translated OCR output'))
@@ -1155,7 +1156,7 @@ it('runs a project batch through the PDF writer and OCR editor while keeping the
   )
   await h.updateSettings({ dir, patch: { ocr: { kind: 'ai', provider: 'claude' } } })
   await h.addWikiReferences(dir)
-  await h.batchStart({ dir }, 10)
+  await h.batchStart({ dir, instructions: sharedInstructions }, 10)
   await vi.waitFor(async () => expect((await h.batchStatus(dir))?.running).toBe(false), {
     timeout: 15_000,
   })
@@ -1168,11 +1169,14 @@ it('runs a project batch through the PDF writer and OCR editor while keeping the
   expect(lookupWikiCategories).toHaveBeenCalledExactlyOnceWith({ documentType: 'report' })
   expect(sent.length).toBeGreaterThan(0)
   for (const request of sent) {
+    expect(request.system).toContain(sharedInstructions)
     expect(request.system).toContain('Preferred annual report wording')
     expect(request.system).toContain('Category-based report example')
     expect(request.system).toContain('glossary and writing style take priority')
   }
   expect(runBatchEditor).toHaveBeenCalledTimes(2)
+  for (const [request] of runBatchEditor.mock.calls)
+    expect(request).toMatchObject({ instructions: expect.stringContaining(sharedInstructions) })
   expect(
     pageText(await loadPdfium(), readFileSync(join(dir, 'output', 'report.de.pdf'))),
   ).toContain('DE ')

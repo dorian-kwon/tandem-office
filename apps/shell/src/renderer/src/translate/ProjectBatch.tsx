@@ -70,7 +70,7 @@ function BatchSelection({
 }: {
   workspace: HTMLElement
   files: string[]
-  start: (files: string[]) => void
+  start: (files: string[], instructions: string) => void
   close: () => void
   pending: boolean
   error: string
@@ -78,6 +78,7 @@ function BatchSelection({
   const { lang } = useI18n()
   const s = makeText(lang)
   const [selected, setSelected] = useState(() => new Set(files))
+  const [instructions, setInstructions] = useState('')
   const allCheck = useRef<HTMLInputElement>(null)
   const chosen = files.filter((file) => selected.has(file))
   const all = files.length > 0 && chosen.length === files.length
@@ -122,6 +123,16 @@ function BatchSelection({
           </li>
         ))}
       </ul>
+      <label className="translate-batch-instructions">
+        <span>{s('batchInstructions')}</span>
+        <textarea
+          className="projects-textarea"
+          rows={3}
+          value={instructions}
+          disabled={pending}
+          onChange={(event) => setInstructions(event.currentTarget.value)}
+        />
+      </label>
       {error && (
         <p role="alert" className="projects-note is-warning">
           {error}
@@ -136,7 +147,7 @@ function BatchSelection({
           className="btn btn-primary"
           data-testid="project-batch-submit"
           disabled={pending || !chosen.length}
-          onClick={() => start(chosen)}
+          onClick={() => start(chosen, instructions.trim())}
         >
           {s('batchTranslateSelected')}
         </button>
@@ -628,7 +639,11 @@ export function ProjectBatchControl({
   }, [api, dir])
 
   const act = useCallback(
-    async (mode: 'start' | 'retry' | 'rerun' | 'stop', selected?: string[]) => {
+    async (
+      mode: 'start' | 'retry' | 'rerun' | 'stop',
+      selected?: string[],
+      instructions?: string,
+    ) => {
       if (pending) return
       const before = events.current
       setPending(true)
@@ -639,6 +654,7 @@ export function ProjectBatchControl({
           const snapshot = await api.batchStart({
             dir,
             files: selected,
+            ...(instructions && { instructions }),
             ...(mode === 'retry' && { retry: true }),
             ...(mode === 'rerun' && { rerunBatchId: batchId }),
           })
@@ -696,7 +712,7 @@ export function ProjectBatchControl({
         <BatchSelection
           workspace={workspace}
           files={files}
-          start={(chosen) => void act('start', chosen)}
+          start={(chosen, instructions) => void act('start', chosen, instructions)}
           close={close}
           pending={pending}
           error={error}

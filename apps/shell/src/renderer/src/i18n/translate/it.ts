@@ -14,6 +14,7 @@ export const it = {
   batchRerunAll: 'Ritraduci tutto',
   batchRetry: 'Riprova i documenti non riusciti',
   batchResume: 'Riprendi i documenti interrotti',
+  batchInstructions: 'Istruzioni di traduzione per tutti i documenti selezionati (facoltative)',
   batchSelectTitle: 'Scegli i documenti da tradurre',
   batchTranslateSelected: 'Traduci la selezione',
   batchProgress: 'Avanzamento della traduzione',

@@ -14,6 +14,7 @@ export const de = {
   batchRerunAll: 'Alle erneut übersetzen',
   batchRetry: 'Fehlgeschlagene Dokumente erneut versuchen',
   batchResume: 'Angehaltene Dokumente fortsetzen',
+  batchInstructions: 'Übersetzungsvorgaben für alle ausgewählten Dokumente (optional)',
   batchSelectTitle: 'Zu übersetzende Dokumente auswählen',
   batchTranslateSelected: 'Auswahl übersetzen',
   batchProgress: 'Übersetzungsfortschritt',

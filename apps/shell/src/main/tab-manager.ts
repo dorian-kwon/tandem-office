@@ -1624,7 +1624,7 @@ export class TabManager {
     setEditorViewVisible(view, false)
     this.shellWindow.contentView.removeChildView(view)
     if (tab.kind === 'docs') {
-      // see removeTabOnly: a docs view is detached, not destroyed, and its process is ended
+      // Use the same per-platform disposal as an ordinary document close.
       teardownDocsRenderer(view.webContents)
       releaseClosedRenderer(view.webContents)
     } else {
@@ -2111,19 +2111,19 @@ export class TabManager {
     } else {
       this.onChanged()
     }
+    // Restoring a lazy neighbour or a collapsed split pane can fail. The
+    // former active id has already left the strip; keep a usable view up.
+    if (this.activeId === id) {
+      const live = this.tabs.find((entry) => entry.view && !entry.view.webContents.isDestroyed())
+      this.activateTab(live?.id ?? HOME_ID)
+    }
     if (removed.view) {
       // a generate request the tab never took goes with the tab
       dropGenerateHandoff(removed.view.webContents.id)
       setEditorViewVisible(removed.view, false)
       this.shellWindow.contentView.removeChildView(removed.view)
       if (removed.kind === 'docs') {
-        // webContents.close()/.destroy() on a closed docs tab wedges Electron's whole
-        // UI thread in a native modal run loop (reproduced consistently; survives
-        // close() vs destroy(), teardown ordering, deferring, and disabling
-        // accessibility support — looks like an upstream WebContentsView/Chromium
-        // issue, not something fixable from here). Detaching without destroying
-        // avoids the freeze; the orphaned webContents object stays until the app
-        // quits, but its renderer process is ended now so its memory comes back.
+        // Revoke the closed document's grants before releasing its renderer.
         teardownDocsRenderer(removed.view.webContents)
         releaseClosedRenderer(removed.view.webContents)
       } else {

@@ -389,8 +389,14 @@ function createRawHandlers(deps: TranslateIpcDeps) {
     text: string,
     pdfToken?: string,
     useWiki?: boolean,
+    batchInstructions?: string,
   ) {
-    const options = { settingsPath: deps.settingsPath(), convertReference: convert, useWiki }
+    const options = {
+      settingsPath: deps.settingsPath(),
+      convertReference: convert,
+      useWiki,
+      batchInstructions,
+    }
     const lookup = deps.lookupWikiCategories
     if (!pdfToken || !lookup || useWiki === false)
       return buildTranslationInstructions(dir, text, options)
@@ -717,7 +723,13 @@ function createRawHandlers(deps: TranslateIpcDeps) {
         owner,
         async (items, prompt, conversation, signal, onText, onMutated) => {
           if (!deps.runBatchChat) throw new Error('The project batch assistant is unavailable.')
-          const built = await instructionsForRequest(dir, prompt, undefined, args.useWiki)
+          const built = await instructionsForRequest(
+            dir,
+            prompt,
+            undefined,
+            args.useWiki,
+            batch.instructions(dir),
+          )
           const project = await loadProject(dir)
           return deps.runBatchChat({
             dir,
@@ -848,7 +860,13 @@ function createRawHandlers(deps: TranslateIpcDeps) {
                 },
                 release: (t) => nonEditable().pdfRelease(t),
                 instructions: async (d, text, pdfToken) => {
-                  const built = await instructionsForRequest(d, text, pdfToken, args.useWiki)
+                  const built = await instructionsForRequest(
+                    d,
+                    text,
+                    pdfToken,
+                    args.useWiki,
+                    batch.instructions(dir),
+                  )
                   return {
                     prompts: built.promptText,
                     material: built.materialText,
@@ -875,7 +893,13 @@ function createRawHandlers(deps: TranslateIpcDeps) {
           if (!deps.runBatchEditor)
             throw new TranslateIpcError('OPEN_FAILED', 'No document editor is available.')
           await rememberWorkingOutput(dir, entry, current.targetLang, basename(outputPath))
-          const built = await instructionsForRequest(dir, file, undefined, args.useWiki)
+          const built = await instructionsForRequest(
+            dir,
+            file,
+            undefined,
+            args.useWiki,
+            batch.instructions(dir),
+          )
           const state = batch.status(dir)!
           await deps.runBatchEditor({
             owner,
@@ -909,6 +933,7 @@ function createRawHandlers(deps: TranslateIpcDeps) {
         },
         args.retry === true && args.files !== undefined,
         args.rerunBatchId,
+        args.instructions,
       )
     },
     async list(): Promise<TranslateProjectListEntry[]> {

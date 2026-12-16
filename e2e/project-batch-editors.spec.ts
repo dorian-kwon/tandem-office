@@ -152,6 +152,10 @@ test('project batch saves only selected documents, shows live progress and retri
       })
     })
     const chooser = await openBatchSelection(page)
+    const instruction = 'Keep model numbers exactly as written.'
+    await chooser
+      .getByRole('textbox', { name: /instructions for all selected documents/i })
+      .fill(instruction)
     const all = chooser.getByRole('checkbox', { name: 'Select all', exact: true })
     await expect(all).toBeChecked()
     await all.uncheck()
@@ -196,6 +200,9 @@ test('project batch saves only selected documents, shows live progress and retri
         ),
       ),
     ).toBe(true)
+    expect((await recorded(app)).streams.every((request) => request.includes(instruction))).toBe(
+      true,
+    )
     const verification = (await recorded(app)).streams.filter((r) =>
       r.includes('Report the status of the translation you just worked on'),
     )
@@ -216,7 +223,11 @@ test('project batch saves only selected documents, shows live progress and retri
     await expect(third).toHaveAttribute('data-batch-state', 'saved', { timeout: 80_000 })
     await expect(first).toHaveAttribute('data-batch-state', 'saved')
     await expect(second).toHaveAttribute('data-batch-state', 'saved')
-    expect((await recorded(app)).streams).toHaveLength(requestsBeforeRetry + 2)
+    const requests = (await recorded(app)).streams
+    expect(requests).toHaveLength(requestsBeforeRetry + 2)
+    expect(
+      requests.slice(requestsBeforeRetry).every((request) => request.includes(instruction)),
+    ).toBe(true)
     expect((await stat(join(dir, 'output', 'first.md'))).mtimeMs).toBe(firstSave.mtimeMs)
     expect((await stat(join(dir, 'output', 'second.docx'))).mtimeMs).toBe(secondSave.mtimeMs)
     expect(await readdir(join(dir, 'output'))).not.toContain('excluded.md')

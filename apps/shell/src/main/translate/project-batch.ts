@@ -63,7 +63,10 @@ function conversationBefore(
 /** A single editor works at a time, including its save and teardown. */
 export class ProjectBatchQueue {
   private active?: { dir: string; controller: AbortController; owner: number }
-  private readonly projects = new Map<string, ProjectBatchSnapshot>()
+  private readonly projects = new Map<
+    string,
+    { state: ProjectBatchSnapshot; instructions: string }
+  >()
 
   private readonly deliveries = new WeakMap<ProjectBatchMessage, DeliverMany>()
 
@@ -73,8 +76,12 @@ export class ProjectBatchQueue {
     return this.active?.dir === dir
   }
 
+  instructions(dir: string): string {
+    return this.projects.get(dir)?.instructions ?? ''
+  }
+
   status(dir: string): ProjectBatchSnapshot | null {
-    const state = this.projects.get(dir)
+    const state = this.projects.get(dir)?.state
     return state ? structuredClone(state) : null
   }
 
@@ -88,14 +95,14 @@ export class ProjectBatchQueue {
 
   stop(dir: string): void {
     if (!this.active || this.active.dir !== dir) return
-    const state = this.projects.get(dir)!
+    const state = this.projects.get(dir)!.state
     state.stopping = true
     this.active.controller.abort()
     this.emit(state)
   }
 
   sendUnified(args: ProjectBatchSend, owner: number, deliver: DeliverMany): ProjectBatchSnapshot {
-    const state = this.projects.get(args.dir)
+    const state = this.projects.get(args.dir)?.state
     if (
       !state ||
       state.id !== args.batchId ||
@@ -143,12 +150,16 @@ export class ProjectBatchQueue {
     ) => Promise<string | void>,
     retry: boolean,
     rerunBatchId?: string,
+    instructions?: string,
   ): ProjectBatchSnapshot {
     if (this.active)
       throw new TranslateIpcError('TRANSLATE_BUSY', 'A project translation is already running.')
     const wanted = new Set(files)
     const rerun = rerunBatchId !== undefined
-    const prior = retry || rerun ? this.projects.get(dir) : undefined
+    if (instructions !== undefined && typeof instructions !== 'string')
+      throw new TranslateIpcError('INVALID_ARGUMENT', 'Batch instructions must be text.')
+    const previousRun = retry || rerun ? this.projects.get(dir) : undefined
+    const prior = previousRun?.state
     const previous = prior?.items
     if (rerun) {
       if (!rerunBatchId || prior?.id !== rerunBatchId)
@@ -190,7 +201,10 @@ export class ProjectBatchQueue {
     }
     const controller = new AbortController()
     this.active = { dir, controller, owner }
-    this.projects.set(dir, state)
+    this.projects.set(dir, {
+      state,
+      instructions: previousRun?.instructions ?? instructions?.trim() ?? '',
+    })
     void this.run(state, controller.signal, wanted, run)
     return this.status(dir)!
   }

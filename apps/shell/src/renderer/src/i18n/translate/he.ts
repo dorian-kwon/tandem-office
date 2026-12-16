@@ -14,6 +14,7 @@ export const he = {
   batchRerunAll: 'תרגום חוזר של הכול',
   batchRetry: 'ניסיון חוזר למסמכים שנכשלו',
   batchResume: 'המשך תרגום המסמכים שנעצרו',
+  batchInstructions: 'הנחיות תרגום לכל המסמכים שנבחרו (לא חובה)',
   batchSelectTitle: 'בחירת מסמכים לתרגום',
   batchTranslateSelected: 'תרגום המסמכים שנבחרו',
   batchProgress: 'התקדמות התרגום',

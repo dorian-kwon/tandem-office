@@ -1599,6 +1599,15 @@
   gap: 9px;
   cursor: pointer;
 }
+.translate-batch-dialog .translate-batch-instructions {
+  flex-direction: column;
+  align-items: stretch;
+  cursor: text;
+}
+.translate-batch-instructions textarea {
+  min-height: 4em;
+  margin: 0;
+}
 .translate-batch-dialog input[type='checkbox'] {
   flex-shrink: 0;
   accent-color: var(--accent);

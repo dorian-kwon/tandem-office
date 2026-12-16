@@ -94,6 +94,11 @@ jobs:
           GENOFFICE_GOOGLE_CLIENT_ID: ${{ secrets.GENOFFICE_GOOGLE_CLIENT_ID }}
           GENOFFICE_GOOGLE_CLIENT_SECRET: ${{ secrets.GENOFFICE_GOOGLE_CLIENT_SECRET }}
 
+      - name: Check that closing a Word tab preserves other open documents
+        run: npm run test:e2e -- docs-close-other-tabs.spec.ts
+        env:
+          E2E_NO_VIDEO: '1'
+
       # the Windows config reads the sidecar from the x86_64-pc-windows-gnu
       # folder (docs/releasing.ko.md, 4-(2)); the hand build copies it the same way
       - name: Place the xlsx sidecar

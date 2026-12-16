@@ -7,7 +7,7 @@ test('@release-smoke opens the split update menu and prepares a selected version
     onboardingSeen: true,
     hideUpdateWindows: true,
     videoDir: 'update-version-picker',
-    env: { GENOFFICE_FAKE_UPDATE: '9.9.9' },
+    env: { GENOFFICE_FAKE_UPDATE: '9.9.9.0-1' },
   })
   try {
     const page = await waitForPageWithUrl(launched.app, 'update.html')
@@ -24,9 +24,9 @@ test('@release-smoke opens the split update menu and prepares a selected version
     await expect(toggle).toBeFocused()
 
     await toggle.click()
-    await picker.getByRole('button', { name: 'v9.9.7' }).click()
+    await picker.getByRole('button', { name: 'v9.9.7.0-2' }).click()
     await expect(picker).toBeHidden()
-    await expect(page.locator('#ver-new')).toHaveText('v9.9.7')
+    await expect(page.locator('#ver-new')).toHaveText('v9.9.7.0-2')
     await page.getByRole('button', { name: 'Install selected version' }).click()
     await expect(page.getByRole('button', { name: 'Restart & install' })).toBeVisible()
     if (process.platform === 'darwin' && process.env.E2E_SHOW_UPDATE_WINDOWS !== '1') {

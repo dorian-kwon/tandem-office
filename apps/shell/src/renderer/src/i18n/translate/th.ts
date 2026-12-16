@@ -14,6 +14,7 @@ export const th = {
   batchRerunAll: 'แปลทั้งหมดใหม่',
   batchRetry: 'ลองแปลเอกสารที่ล้มเหลวอีกครั้ง',
   batchResume: 'แปลเอกสารที่หยุดไว้ต่อ',
+  batchInstructions: 'คำแนะนำการแปลสำหรับเอกสารที่เลือกทั้งหมด (ไม่บังคับ)',
   batchSelectTitle: 'เลือกเอกสารที่จะแปล',
   batchTranslateSelected: 'แปลเอกสารที่เลือก',
   batchProgress: 'ความคืบหน้าการแปล',

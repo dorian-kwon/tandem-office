@@ -14,6 +14,7 @@ export const cs = {
   batchRerunAll: 'Přeložit vše znovu',
   batchRetry: 'Znovu přeložit dokumenty s chybou',
   batchResume: 'Pokračovat v překladu zastavených dokumentů',
+  batchInstructions: 'Pokyny k překladu pro všechny vybrané dokumenty (volitelné)',
   batchSelectTitle: 'Vyberte dokumenty k překladu',
   batchTranslateSelected: 'Přeložit vybrané',
   batchProgress: 'Průběh překladu',

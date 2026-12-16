@@ -35,6 +35,8 @@ import {
  */
 
 export interface TranslationContextOptions {
+  /** Shared wording instructions for this batch only. */
+  batchInstructions?: string
   /** A single request may decline the selected wiki notes. */
   useWiki?: boolean
   confirmWiki?: () => Promise<boolean>
@@ -132,13 +134,21 @@ export async function buildTranslationInstructions(
     options.useWiki === false ||
     (hasWiki && options.confirmWiki !== undefined && !(await options.confirmWiki()))
   const excluded = omitWiki ? new Set(stored.wikiReferences) : undefined
-  const project = excluded?.size
+  const filtered = excluded?.size
     ? {
         ...stored,
         references: stored.references.filter((name) => !excluded.has(name)),
         wikiReferences: [],
       }
     : stored
+  const project = options.batchInstructions
+    ? {
+        ...filtered,
+        projectPrompt: [filtered.projectPrompt, options.batchInstructions]
+          .filter(Boolean)
+          .join('\n\n'),
+      }
+    : filtered
   const glossary = await loadGlossary(dir)
   const systemPrompt = readTranslationSystemPrompt(options.settingsPath)
   const limit = options.limitChars ?? INSTRUCTIONS_LIMIT_CHARS

@@ -14,6 +14,7 @@ export const nl = {
   batchRerunAll: 'Alles opnieuw vertalen',
   batchRetry: 'Mislukte documenten opnieuw proberen',
   batchResume: 'Gestopte documenten hervatten',
+  batchInstructions: 'Vertaalinstructies voor alle geselecteerde documenten (optioneel)',
   batchSelectTitle: 'Kies de te vertalen documenten',
   batchTranslateSelected: 'Selectie vertalen',
   batchProgress: 'Vertaalvoortgang',

@@ -1006,7 +1006,7 @@ describe('an install folder only an administrator can write', () => {
     lastShownActions().onLater()
     checkForUpdates.mockImplementation(() => {
       available({ version: '0.2.0' })
-      return Promise.resolve({ isUpdateAvailable: true } as never)
+      return Promise.resolve({ isUpdateAvailable: true, updateInfo: { version: '0.2.0' } } as never)
     })
     await checkForUpdatesNow()
     expect(lastShownState().phase).toBe('downloaded')
@@ -1505,7 +1505,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     // …but an explicit user check offers it again, with no extra dialog
     checkForUpdates.mockImplementation(() => {
       updaterState.listeners.get('update-available')!({ version: '0.2.0' })
-      return Promise.resolve({ isUpdateAvailable: true } as never)
+      return Promise.resolve({ isUpdateAvailable: true, updateInfo: { version: '0.2.0' } } as never)
     })
 
     await checkForUpdatesNow()
@@ -1524,7 +1524,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     lastShownActions().onLater()
     checkForUpdates.mockImplementation(() => {
       available({ version: '0.2.0' })
-      return Promise.resolve({ isUpdateAvailable: true } as never)
+      return Promise.resolve({ isUpdateAvailable: true, updateInfo: { version: '0.2.0' } } as never)
     })
 
     await checkForUpdatesNow()
@@ -1547,7 +1547,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     lastShownActions().onLater()
     checkForUpdates.mockImplementation(() => {
       available({ version: '0.2.0' })
-      return Promise.resolve({ isUpdateAvailable: true } as never)
+      return Promise.resolve({ isUpdateAvailable: true, updateInfo: { version: '0.2.0' } } as never)
     })
 
     await checkForUpdatesNow()
@@ -1589,7 +1589,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     // …an explicit check re-opens the download that is already running
     checkForUpdates.mockImplementation(() => {
       available({ version: '0.3.0' })
-      return Promise.resolve({ isUpdateAvailable: true } as never)
+      return Promise.resolve({ isUpdateAvailable: true, updateInfo: { version: '0.3.0' } } as never)
     })
 
     await checkForUpdatesNow()
@@ -1644,7 +1644,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
 })
 
 describe('selecting an exact older release', () => {
-  const older = '0.0.9'
+  const older = '0.0.9.0'
   const olderRelease = {
     tag_name: `v${older}`,
     draft: false,

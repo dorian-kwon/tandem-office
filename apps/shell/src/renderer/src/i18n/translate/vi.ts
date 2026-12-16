@@ -14,6 +14,7 @@ export const vi = {
   batchRerunAll: 'Dịch lại tất cả',
   batchRetry: 'Thử lại các tài liệu bị lỗi',
   batchResume: 'Tiếp tục dịch tài liệu đã dừng',
+  batchInstructions: 'Hướng dẫn dịch cho tất cả tài liệu đã chọn (không bắt buộc)',
   batchSelectTitle: 'Chọn tài liệu cần dịch',
   batchTranslateSelected: 'Dịch tài liệu đã chọn',
   batchProgress: 'Tiến độ dịch',

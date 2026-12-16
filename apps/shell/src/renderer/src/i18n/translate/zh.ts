@@ -13,6 +13,7 @@ export const zh = {
   batchRerunAll: '全部重新翻译',
   batchRetry: '重试失败的文档',
   batchResume: '继续翻译已停止的文档',
+  batchInstructions: '适用于所有选中文档的翻译要求（可选）',
   batchSelectTitle: '选择要翻译的文档',
   batchTranslateSelected: '翻译所选文档',
   batchProgress: '翻译进度',

@@ -45,6 +45,7 @@ import { normalizeReleaseNotes } from './update-notes'
 import { noteActivity } from './activity-trail'
 import {
   feedProductVersion,
+  isForwardProductUpdate,
   fetchRecentVersions,
   type VersionCandidate,
   type VersionPlatform,
@@ -896,7 +897,11 @@ export async function checkForUpdatesNow(): Promise<void> {
     }
     // an available update already opened the update window via the
     // 'update-available' handler; only "nothing new" needs a dialog here
-    if (result?.isUpdateAvailable) return
+    if (
+      result?.isUpdateAvailable &&
+      isForwardProductUpdate(PRODUCT_VERSION, feedProductVersion(result.updateInfo))
+    )
+      return
     const { response } = await dialog.showMessageBox({
       type: 'info',
       title: tUpd(lang, 'updTitle'),
@@ -1287,6 +1292,7 @@ export function initAutoUpdater(
 
   autoUpdater.on('update-available', (info: UpdateInfo) => {
     const version = feedProductVersion(info)
+    if (!isForwardProductUpdate(PRODUCT_VERSION, version)) return
     if (pinnedUpdater || preparingVersion || version === dismissedVersion) return
     const sameVersionRecheck = version === latestSeenVersion
     // progress/downloaded/error events carry no version, so a newer release
@@ -1373,7 +1379,7 @@ export function initAutoUpdater(
 function initFakeUpdate(getWindow: () => BrowserWindow | null, version: string): void {
   let timer: NodeJS.Timeout | null = null
   let pickedVersion: string | null = null
-  const recentVersions = [...new Set([version, PRODUCT_VERSION, '9.9.8', '9.9.7', '9.9.6'])]
+  const recentVersions = [...new Set([version, PRODUCT_VERSION, '9.9.8.0', '9.9.7.0-2', '9.9.6.0'])]
   const actions = {
     onListVersions: async () => recentVersions.map((version) => ({ version, prerelease: false })),
     onSelectVersion: async (version: string): Promise<SelectUpdateVersionResult> => {
@@ -1419,7 +1425,7 @@ function initFakeUpdate(getWindow: () => BrowserWindow | null, version: string):
 </ul>`,
     },
     {
-      version: '9.9.8',
+      version: '9.9.8.0',
       note: `<p>Notes of the previous version.</p>
 <h2>Fixed</h2>
 <ul>

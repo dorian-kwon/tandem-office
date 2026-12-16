@@ -14,6 +14,7 @@ export const id = {
   batchRerunAll: 'Terjemahkan ulang semua',
   batchRetry: 'Coba lagi dokumen yang gagal',
   batchResume: 'Lanjutkan dokumen yang dihentikan',
+  batchInstructions: 'Petunjuk terjemahan untuk semua dokumen yang dipilih (opsional)',
   batchSelectTitle: 'Pilih dokumen untuk diterjemahkan',
   batchTranslateSelected: 'Terjemahkan pilihan',
   batchProgress: 'Progres terjemahan',

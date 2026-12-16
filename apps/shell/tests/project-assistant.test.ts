@@ -35,7 +35,11 @@ it.each([true, false])(
         })
         emit({
           type: 'tool-call',
-          toolCall: { id: '3', name: 'start_batch_translation', input: { files: ['tour.hwp'] } },
+          toolCall: {
+            id: '3',
+            name: 'start_batch_translation',
+            input: { files: ['tour.hwp'], instructions: 'Use plain English.' },
+          },
         })
       } else emit({ type: 'delta', text: 'The title was revised and the batch was queued.' })
       emit({ type: 'done' })
@@ -127,7 +131,12 @@ it.each([true, false])(
         requestId: expect.any(String),
         useWiki,
       })
-      expect(batchStart).toHaveBeenCalledWith({ dir: '/tours', files: ['tour.hwp'], useWiki })
+      expect(batchStart).toHaveBeenCalledWith({
+        dir: '/tours',
+        files: ['tour.hwp'],
+        instructions: 'Use plain English.',
+        useWiki,
+      })
       expect(host.querySelector('[role="log"]')?.textContent).toContain('the batch was queued')
       expect(listeners.size).toBe(0)
     } finally {

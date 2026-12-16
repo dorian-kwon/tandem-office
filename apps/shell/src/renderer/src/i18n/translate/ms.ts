@@ -14,6 +14,7 @@ export const ms = {
   batchRerunAll: 'Terjemah semula semua',
   batchRetry: 'Cuba semula dokumen yang gagal',
   batchResume: 'Sambung semula dokumen yang dihentikan',
+  batchInstructions: 'Arahan terjemahan untuk semua dokumen yang dipilih (pilihan)',
   batchSelectTitle: 'Pilih dokumen untuk diterjemahkan',
   batchTranslateSelected: 'Terjemahkan pilihan',
   batchProgress: 'Kemajuan terjemahan',

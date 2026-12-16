@@ -14,6 +14,7 @@ export const ko = {
   batchRerunAll: '전체 다시 번역',
   batchRetry: '실패한 문서만 다시 번역',
   batchResume: '중지한 문서 이어서 번역',
+  batchInstructions: '선택한 모든 문서에 적용할 번역 지침 (선택 사항)',
   batchSelectTitle: '번역할 문서 선택',
   batchTranslateSelected: '선택해서 번역하기',
   batchProgress: '번역 진행 상황',

@@ -3,7 +3,7 @@ import type { UpdateInfo } from 'electron-updater'
 import type { UpdateChannel } from '../shared/update-api'
 
 const RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO_SLUG}/releases`
-const PRODUCT_RELEASE = /^\d+\.\d+\.\d+\.\d+(?:-[1-9]\d*)?(?:-beta\.[1-9]\d*)?$/
+const PRODUCT_RELEASE = /^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:-([1-9]\d*))?(?:-beta\.([1-9]\d*))?$/
 
 export function feedProductVersion(info: Pick<UpdateInfo, 'version' | 'releaseName'>): string {
   return info.releaseName && PRODUCT_RELEASE.test(info.releaseName)
@@ -11,7 +11,28 @@ export function feedProductVersion(info: Pick<UpdateInfo, 'version' | 'releaseNa
     : info.version
 }
 
-const VERSION_TAG = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?)$/
+function versionParts(version: string): bigint[] | null {
+  const match = PRODUCT_RELEASE.exec(version)
+  if (!match) return null
+  const [, major, minor, patch, build, revision, beta] = match
+  return [major, minor, patch, build, revision ?? '0', beta ? '0' : '1', beta ?? '0'].map(BigInt)
+}
+
+function compareParts(a: bigint[], b: bigint[]): number {
+  for (const [i, part] of a.entries()) {
+    if (part !== b[i]) return part > b[i] ? 1 : -1
+  }
+  return 0
+}
+
+/** Older installations still use the feed's monotonically increasing internal version. */
+export function isForwardProductUpdate(installed: string, offered: string): boolean {
+  const current = versionParts(installed)
+  if (!current) return true
+  const next = versionParts(offered)
+  return next !== null && compareParts(next, current) > 0
+}
+
 const RECENT_VERSION_COUNT = 5
 
 export interface VersionPlatform {
@@ -85,8 +106,9 @@ export function chooseRecentVersions(
     if (release.prerelease && channel === 'stable') continue
     const tag = release.tag_name
     if (!tag.startsWith('v') || tag.length > 80) continue
-    const version = PRODUCT_RELEASE.test(tag.slice(1)) ? tag.slice(1) : VERSION_TAG.exec(tag)?.[1]
-    if (!version || candidates.has(version) || !Array.isArray(release.assets)) continue
+    const version = tag.slice(1)
+    if (!PRODUCT_RELEASE.test(version) || candidates.has(version) || !Array.isArray(release.assets))
+      continue
     const names = platformAssets(version, platform)
     if (!names) continue
     const installer = names.installers
@@ -101,9 +123,10 @@ export function chooseRecentVersions(
       installer,
       feed,
     })
-    if (candidates.size === RECENT_VERSION_COUNT) break
   }
   return [...candidates.values()]
+    .sort((a, b) => compareParts(versionParts(b.version)!, versionParts(a.version)!))
+    .slice(0, RECENT_VERSION_COUNT)
 }
 
 export async function fetchRecentVersions(

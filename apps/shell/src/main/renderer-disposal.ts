@@ -1,24 +1,20 @@
 import { webContents as electronWebContents } from 'electron'
 
 /**
- * Ends the renderer process of a closed docs tab or window.
+ * On Windows, unload the detached Word editor and close the empty view.
+ * Killing its process based on current main-frame PIDs can also take out a
+ * different document with a provisional frame there. Closing the loaded
+ * Word editor directly has also wedged Electron in a native modal loop.
  *
- * A closed docs view cannot have its webContents closed or destroyed: that
- * wedges the UI thread (see TabManager.removeTab), so the view is detached and
- * left alive. Left alone, each closed docs tab kept its whole renderer (about
- * 170–190 MB, plus GPU memory) until the app quit, and on an 8 GB PC enough
- * open-and-close cycles ran the machine out of memory. Ending only the process
- * frees that memory while the webContents object — the thing whose teardown
- * wedges — stays as it was.
- *
- * Chromium may host several webContents in one process when it runs short of
- * processes; a process that still serves a live view is left running.
+ * Other platforms retain the existing native-close workaround: leave the
+ * webContents detached, and release its renderer only when unshared.
  */
-
 export interface ReleasableContents {
   id: number
   isDestroyed(): boolean
   getOSProcessId(): number
+  loadURL(url: string): Promise<void>
+  close(): void
   forcefullyCrashRenderer(): void
 }
 
@@ -47,15 +43,29 @@ export function canEndRendererProcess(
   )
 }
 
-/** End the closed view's renderer process; false when it is already gone, or
- *  still shared with an open view (it ends when the last of them closes) */
+/** True when release was started for this detached document. */
 export function releaseClosedRenderer(
   target: ReleasableContents,
   peers: () => readonly ReleasableContents[] = () => electronWebContents.getAllWebContents(),
+  platform: NodeJS.Platform = process.platform,
 ): boolean {
   if (closed.has(target.id)) return false
   closed.add(target.id)
   try {
+    if (platform === 'win32') {
+      if (target.isDestroyed()) return false
+      // Detachment and neighbour activation finish before disposal. Navigation
+      // unloads only this document and lets Chromium manage shared renderers.
+      void target
+        .loadURL('about:blank')
+        .then(() => {
+          if (!target.isDestroyed()) target.close()
+        })
+        .catch(() => {
+          // The window can be destroyed while the blank page is loading.
+        })
+      return true
+    }
     if (!canEndRendererProcess(target, peers())) return false
     target.forcefullyCrashRenderer()
     return true

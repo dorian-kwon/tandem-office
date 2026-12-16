@@ -14,6 +14,7 @@ export const ru = {
   batchRerunAll: 'Перевести всё заново',
   batchRetry: 'Повторить для документов с ошибкой',
   batchResume: 'Продолжить перевод остановленных документов',
+  batchInstructions: 'Указания по переводу для всех выбранных документов (необязательно)',
   batchSelectTitle: 'Выберите документы для перевода',
   batchTranslateSelected: 'Перевести выбранные',
   batchProgress: 'Ход перевода',

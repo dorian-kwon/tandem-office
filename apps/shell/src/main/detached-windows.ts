@@ -498,7 +498,7 @@ export function createDetachedEditorWindow(options: {
   const wcId = view.webContents.id
   let closeConfirmed = false
   // Detach the view before destroying the window so the docs teardown path
-  // (which must never close the webContents — see TabManager.closeTab) stays
+  // (including the platform-specific release step) stays
   // in control of the renderer's lifetime.
   const tearDown = () => {
     if (win.isDestroyed() || rec.released) return

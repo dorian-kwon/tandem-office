@@ -14,6 +14,7 @@ export const en = {
   batchRerunAll: 'Retranslate all',
   batchRetry: 'Retry failed documents',
   batchResume: 'Resume stopped documents',
+  batchInstructions: 'Translation instructions for all selected documents (optional)',
   batchSelectTitle: 'Choose documents to translate',
   batchTranslateSelected: 'Translate selected',
   batchProgress: 'Translation progress',
