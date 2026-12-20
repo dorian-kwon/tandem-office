@@ -53055,13 +53055,13 @@
   },
   {
     "date": "2026-12-20",
-    "totalDownloads": 143434,
+    "totalDownloads": 143522,
     "installs": {
-      "windows": 100124,
-      "macos": 37782,
-      "linux": 5528
+      "windows": 100175,
+      "macos": 37816,
+      "linux": 5531
     },
-    "updateChecks": 353556,
+    "updateChecks": 354581,
     "releaseCount": 27,
     "stars": 1175,
     "forks": 201,
@@ -53069,7 +53069,7 @@
       {
         "tag": "v0.14.3",
         "publishedAt": "2026-12-17T04:00:51Z",
-        "downloads": 5987
+        "downloads": 6075
       },
       {
         "tag": "v0.14.2",
@@ -53206,22 +53206,22 @@
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-arm64-mac.zip",
-        "downloads": 1328
+        "downloads": 1346
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-arm64.dmg",
-        "downloads": 627
+        "downloads": 639
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-mac.zip",
-        "downloads": 111
+        "downloads": 113
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-x64.dmg",
-        "downloads": 78
+        "downloads": 80
       },
       {
         "release": "v0.14.3",
@@ -53236,27 +53236,27 @@
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-Setup-0.14.3.exe",
-        "downloads": 3633
+        "downloads": 3684
       },
       {
         "release": "v0.14.3",
         "asset": "ieumoffice_0.14.3_amd64.deb",
-        "downloads": 55
+        "downloads": 58
       },
       {
         "release": "v0.14.3",
         "asset": "latest-linux.yml",
-        "downloads": 265
+        "downloads": 269
       },
       {
         "release": "v0.14.3",
         "asset": "latest-mac.yml",
-        "downloads": 12914
+        "downloads": 13589
       },
       {
         "release": "v0.14.3",
         "asset": "latest.yml",
-        "downloads": 9247
+        "downloads": 9593
       },
       {
         "release": "v0.14.2",
