@@ -116,21 +116,170 @@ const P3 =
   '<p>Alpha <a href="#x" class="ref">link</a> one.</p>\n<p>Beta two.</p>\n<p>Gamma three.</p>'
 
 describe('which blocks are editable', () => {
-  it('makes only the blocks of an editable chapter contenteditable, none of a read-only one', async () => {
+  it('makes the chapter body the one editing host, keeps blocks it cannot edit out, and none of a read-only chapter', async () => {
     const t = setup([
       {
-        body: '<section><p>Para</p><table><tr><td>Cell</td></tr></table><figure><img src="a.png"/><figcaption>Cap</figcaption></figure></section>',
+        body: '<section><p>Para</p><table><tr><td>Cell</td></tr></table><figure><img src="a.png"/><figcaption>Cap</figcaption></figure><p>Bad <script>evil()</script>.</p></section>',
       },
       { body: '<p>Fixed</p>', readOnly: 'fixed-layout-chapter' },
     ])
     const doc = await t.open(0)
-    const editable = Array.from(doc.querySelectorAll('[contenteditable]'))
-    expect(editable.map((el) => el.localName)).toEqual(['p', 'td', 'figcaption'])
-    expect(editable.every((el) => el.hasAttribute('data-epub-block'))).toBe(true)
     expect(t.controller.state().editable).toBe(true)
+    expect(doc.body.getAttribute('contenteditable')).toBe('true')
+    const blocks = Array.from(doc.querySelectorAll('[data-epub-block]'))
+    const keptOut = blocks.filter((el) => el.getAttribute('contenteditable') === 'false')
+    expect(keptOut).toHaveLength(1)
+    expect(keptOut[0]!.textContent).toBe('Bad .')
+    // the editable blocks inherit the body's host instead of being separate hosts
+    for (const el of blocks) {
+      if (keptOut.includes(el)) continue
+      expect(el.hasAttribute('contenteditable')).toBe(false)
+    }
     const fixed = await t.open(1)
+    expect(fixed.body.hasAttribute('contenteditable')).toBe(false)
     expect(fixed.querySelectorAll('[contenteditable]').length).toBe(0)
     expect(t.controller.state().editable).toBe(false)
+  })
+})
+
+describe('selecting and copying across blocks', () => {
+  it('leaves a selection over several blocks to the browser and refuses edits across them', async () => {
+    const t = setup([{ body: P3 }])
+    const doc = await t.open(0)
+    const alpha = t.textIn('b1', 'Alpha')
+    const gamma = t.textIn('b3', 'Gamma')
+    t.caret(alpha, 0, gamma, 5)
+    expect(doc.getSelection()!.toString()).toContain('Beta two.')
+    // copying is the browser's own: a range over several blocks is copied whole
+    const copy = new (t.win().Event)('copy', { bubbles: true, cancelable: true })
+    t.block('b1').dispatchEvent(copy)
+    expect(copy.defaultPrevented).toBe(false)
+    // typing or deleting over several blocks is not a block edit
+    const before = t.book.source(0)
+    const input = new (t.win().InputEvent)('beforeinput', {
+      inputType: 'insertText',
+      data: 'x',
+      bubbles: true,
+      cancelable: true,
+    })
+    doc.body.dispatchEvent(input)
+    expect(input.defaultPrevented).toBe(true)
+    const backspace = new (t.win().KeyboardEvent)('keydown', {
+      key: 'Backspace',
+      bubbles: true,
+      cancelable: true,
+    })
+    doc.body.dispatchEvent(backspace)
+    expect(backspace.defaultPrevented).toBe(true)
+    const paste = new (t.win().Event)('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'Pasted' } })
+    doc.body.dispatchEvent(paste)
+    expect(paste.defaultPrevented).toBe(true)
+    await t.controller.flush()
+    expect(t.book.source(0)).toBe(before)
+    expect(t.book.calls).toEqual([])
+  })
+
+  it('hears typing, keys and paste aimed at the body host through the caret block', async () => {
+    const t = setup([{ body: P3 }])
+    const doc = await t.open(0)
+    // typing: the input event's target is the editing host (the body), not the block
+    const beta = t.textIn('b2', 'Beta')
+    beta.data = 'Better two.'
+    t.caret(beta, 6)
+    const input = new (t.win().InputEvent)('beforeinput', {
+      inputType: 'insertText',
+      data: 'Better',
+      bubbles: true,
+      cancelable: true,
+    })
+    doc.body.dispatchEvent(input)
+    expect(input.defaultPrevented).toBe(false)
+    doc.body.dispatchEvent(new (t.win().Event)('input', { bubbles: true }))
+    expect(t.controller.state().dirty).toBe(true)
+    await t.controller.flush()
+    expect(t.book.source(0)).toContain('<p>Better two.</p>')
+    // Enter from the body splits the block at the caret
+    const better = t.textIn('b2', 'Better')
+    t.caret(better, 6)
+    const enter = new (t.win().KeyboardEvent)('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    })
+    doc.body.dispatchEvent(enter)
+    expect(enter.defaultPrevented).toBe(true)
+    await t.controller.flush()
+    expect(t.book.source(0)).toContain('<p>Better</p>\n<p> two.</p>')
+    // paste from the body replaces the selection inside the block as plain text
+    const node = t.textIn('b3', 'Gamma')
+    t.caret(node, 5)
+    const paste = new (t.win().Event)('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => ' Delta' } })
+    doc.body.dispatchEvent(paste)
+    expect(paste.defaultPrevented).toBe(true)
+    await t.controller.flush()
+    expect(t.book.source(0)).toContain('<p>Gamma Delta three.</p>')
+  })
+
+  it('narrows a whole-paragraph selection that ends at a block boundary to that paragraph', async () => {
+    const t = setup([{ body: P3 }])
+    const doc = await t.open(0)
+    const alpha = t.textIn('b1', 'Alpha')
+    // what a triple-click leaves in the single editing host: the paragraph plus the point before the next
+    t.caret(alpha, 3, t.block('b2'), 0)
+    expect(doc.getSelection()!.getRangeAt(0).endContainer).toBe(t.block('b2'))
+    expect(doc.getSelection()!.toString()).toBe('ha link one.\n')
+    const input = new (t.win().InputEvent)('beforeinput', {
+      inputType: 'insertText',
+      data: 'x',
+      bubbles: true,
+      cancelable: true,
+    })
+    doc.body.dispatchEvent(input)
+    expect(input.defaultPrevented).toBe(false)
+    const selection = doc.getSelection()!
+    expect(selection.toString()).toBe('ha link one.')
+    let range = selection.getRangeAt(0)
+    expect(t.block('b1').contains(range.startContainer)).toBe(true)
+    expect(t.block('b1').contains(range.endContainer)).toBe(true)
+    // a selection that only starts at the end of the previous block belongs to the block it reaches into
+    const beta = t.textIn('b2', 'Beta')
+    const first = t.block('b1')
+    t.caret(first, first.childNodes.length, beta, 2)
+    const backspace = new (t.win().KeyboardEvent)('keydown', {
+      key: 'Backspace',
+      bubbles: true,
+      cancelable: true,
+    })
+    doc.body.dispatchEvent(backspace)
+    expect(backspace.defaultPrevented).toBe(false)
+    expect(selection.toString()).toBe('Be')
+    range = selection.getRangeAt(0)
+    expect(t.block('b2').contains(range.startContainer)).toBe(true)
+    expect(t.block('b2').contains(range.endContainer)).toBe(true)
+    expect(t.book.calls).toEqual([])
+  })
+
+  it('leaves a block it cannot edit out when events are aimed at the body host', async () => {
+    const t = setup([{ body: '<p>Good</p>\n<p>Bad <script>evil()</script>.</p>' }])
+    const doc = await t.open(0)
+    const bad = t.textIn('b2', 'Bad')
+    t.caret(bad, 3)
+    const input = new (t.win().InputEvent)('beforeinput', {
+      inputType: 'insertText',
+      data: 'x',
+      bubbles: true,
+      cancelable: true,
+    })
+    doc.body.dispatchEvent(input)
+    expect(input.defaultPrevented).toBe(true)
+    const pasted = new (t.win().Event)('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(pasted, 'clipboardData', { value: { getData: () => 'Pasted' } })
+    doc.body.dispatchEvent(pasted)
+    expect(pasted.defaultPrevented).toBe(true)
+    await t.controller.flush()
+    expect(t.book.calls).toEqual([])
   })
 })
 
@@ -205,7 +354,8 @@ describe('Enter, Shift+Enter, Backspace and Delete', () => {
       ' two.',
       'Gamma three.',
     ])
-    expect(blocks[2]!.getAttribute('contenteditable')).toBe('true')
+    expect(blocks[2]!.hasAttribute('contenteditable')).toBe(false)
+    expect(doc.body.getAttribute('contenteditable')).toBe('true')
     const selection = doc.getSelection()!
     expect(blocks[2]!.contains(selection.anchorNode)).toBe(true)
     // undo takes the split back, then the typing
@@ -477,6 +627,7 @@ describe('the translation lock', () => {
     expect(t.book.source(0)).toContain('Alpha typed')
     await t.controller.setTranslationLock(false)
     expect(t.controller.state().editable).toBe(true)
-    expect(doc.querySelectorAll('[contenteditable]').length).toBe(3)
+    expect(doc.body.getAttribute('contenteditable')).toBe('true')
+    expect(doc.querySelectorAll('[contenteditable]').length).toBe(1)
   })
 })

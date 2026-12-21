@@ -7365,6 +7365,22 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   text-align: center;
 }
 
+/* Paragraphs are positioned (lead shift) and so paint over floats: lift the
+   side-wrapped picture above the text beside it or clicks on it (select,
+   resize, move) land in the next paragraph, as with floating tables below */
+.doc-page
+  .doc-protected:is(
+    .img-wrap-square-left,
+    .img-wrap-tight-left,
+    .img-wrap-through-left,
+    .img-wrap-square-right,
+    .img-wrap-tight-right,
+    .img-wrap-through-right
+  ) {
+  position: relative;
+  z-index: 1;
+}
+
 /* floating tables (w:tblpPr): text flows around the free side. Paragraphs are
    positioned (lead shift) and so paint over floats; lift the table above the
    following paragraph's full-width box or clicks on its cells land there */
@@ -7413,6 +7429,28 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
    content (negative z-index stays above the paper: no intermediate background) */
 .img-wrap-behind > .doc-img-wrap {
   z-index: -1;
+}
+
+/* the text over a selected behind-text picture's handle shows the handle's
+   cursor (imageResizePlugin finds the covered handle by geometry) */
+.ProseMirror:is([data-covered-handle='nw'], [data-covered-handle='se']),
+.ProseMirror:is([data-covered-handle='nw'], [data-covered-handle='se']) * {
+  cursor: nwse-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='ne'], [data-covered-handle='sw']),
+.ProseMirror:is([data-covered-handle='ne'], [data-covered-handle='sw']) * {
+  cursor: nesw-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='n'], [data-covered-handle='s']),
+.ProseMirror:is([data-covered-handle='n'], [data-covered-handle='s']) * {
+  cursor: ns-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='e'], [data-covered-handle='w']),
+.ProseMirror:is([data-covered-handle='e'], [data-covered-handle='w']) * {
+  cursor: ew-resize !important;
 }
 
 .ProseMirror-focused

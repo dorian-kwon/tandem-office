@@ -3,10 +3,11 @@
  * into the engine's block edits and sent to the main process, which holds
  * the book.
  *
- * - Only the blocks (`data-epub-block`) of a chapter that may be edited are
- *   `contenteditable`, and only while this tab's book translation is not
- *   running. A block whose drawing does not follow its source one for one is
- *   left alone.
+ * - A chapter that may be edited has one editing host, its body, and only
+ *   while this tab's book translation is not running. Its editable blocks
+ *   (`data-epub-block`) inherit that host, so a selection (and copy) may run
+ *   across paragraphs; a block whose drawing does not follow its source one
+ *   for one is marked `contenteditable="false"` and left alone.
  * - Typing changes the drawn block; a short while later (and before any
  *   other edit, a save, a close, a chapter change) the block is read back
  *   into the notation and sent as one `replace` edit. The main process keeps
@@ -152,8 +153,8 @@ const HISTORY_LIMIT = 300
 /** Rest after typing before the typed text is sent. */
 export const FLUSH_DELAY_MS = 500
 const EDIT_STYLE_ID = 'genoffice-epub-edit'
-const EDIT_CSS = `[${BLOCK_ATTR}][contenteditable="true"] { cursor: text; }
-[${BLOCK_ATTR}][contenteditable="true"]:focus { outline: none; }`
+const EDIT_CSS = `body[contenteditable="true"] { cursor: text; }
+body[contenteditable="true"]:focus { outline: none; }`
 
 const sameText = (a: string, b: string): boolean =>
   a === b || a.replace(/\u00a0/g, ' ') === b.replace(/\u00a0/g, ' ')
@@ -297,7 +298,7 @@ export class EpubEditController {
     on('input', (e) => this.onInput(e))
     on('paste', (e) => this.onPaste(e as ClipboardEvent))
     on('drop', (e) => {
-      if (this.blockOf(e.target)) e.preventDefault()
+      if (this.editableNow() || this.blockOf(e.target)) e.preventDefault()
     })
     on('compositionstart', () => {
       this.composingNow = true
@@ -369,13 +370,36 @@ export class EpubEditController {
     const live = this.live
     if (!live) return
     const editable = this.editableNow()
-    for (const state of live.states.values()) this.applyEditableTo(state, editable)
+    const body = live.doc.body
+    if (editable) body?.setAttribute('contenteditable', 'true')
+    else body?.removeAttribute('contenteditable')
+    const editableElements = new Set<HTMLElement>()
+    if (editable) {
+      for (const state of live.states.values()) if (state.ok) editableElements.add(state.el)
+    }
+    for (const el of Array.from(live.doc.querySelectorAll(`[${BLOCK_ATTR}]`))) {
+      const block = el as HTMLElement
+      if (editable && editableElements.has(block)) {
+        block.removeAttribute('contenteditable')
+        block.setAttribute('spellcheck', 'false')
+      } else if (editable) {
+        // the body is the editing host: a block it may not edit stays out of it
+        block.setAttribute('contenteditable', 'false')
+        block.removeAttribute('spellcheck')
+      } else {
+        block.removeAttribute('contenteditable')
+        block.removeAttribute('spellcheck')
+      }
+    }
   }
 
   private applyEditableTo(state: BlockState, editable = this.editableNow()): void {
     if (editable && state.ok) {
-      state.el.setAttribute('contenteditable', 'true')
+      state.el.removeAttribute('contenteditable')
       state.el.setAttribute('spellcheck', 'false')
+    } else if (editable) {
+      state.el.setAttribute('contenteditable', 'false')
+      state.el.removeAttribute('spellcheck')
     } else {
       state.el.removeAttribute('contenteditable')
       state.el.removeAttribute('spellcheck')
@@ -444,7 +468,7 @@ export class EpubEditController {
 
   // ---- what the user does ----
 
-  private blockOf(target: EventTarget | Node | null): BlockState | null {
+  private stateOf(target: EventTarget | Node | null): BlockState | null {
     const live = this.live
     if (!live || !target) return null
     const node = target as Node
@@ -452,10 +476,128 @@ export class EpubEditController {
     const block = el?.closest?.(`[${BLOCK_ATTR}]`)
     if (!block) return null
     const state = live.states.get(block.getAttribute(BLOCK_ATTR) ?? '')
-    return state && state.el === block && state.ok ? state : null
+    return state && state.el === block ? state : null
   }
 
-  /** The selection, when it lies inside one editable block. */
+  private blockOf(target: EventTarget | Node | null): BlockState | null {
+    const state = this.stateOf(target)
+    return state?.ok ? state : null
+  }
+
+  /** The chapter's blocks in document order. */
+  private blocksInOrder(): BlockState[] {
+    const live = this.live
+    if (!live) return []
+    const out: BlockState[] = []
+    for (const el of Array.from(live.doc.querySelectorAll(`[${BLOCK_ATTR}]`))) {
+      const state = live.states.get(el.getAttribute(BLOCK_ATTR) ?? '')
+      if (state && state.el === el) out.push(state)
+    }
+    return out
+  }
+
+  private static ignorable(node: Node): boolean {
+    return node.nodeType === 8 || (node.nodeType === 3 && (node as Text).data.trim() === '')
+  }
+
+  /** The direct child of an ancestor that holds the node, when it is inside it. */
+  private static childContaining(ancestor: Node, node: Node): Node | null {
+    let child: Node | null = node
+    while (child && child.parentNode !== ancestor) child = child.parentNode
+    return child
+  }
+
+  /** Whether the point lies before the block's content, with only white space between it and the block. */
+  private atBlockStart(state: BlockState, node: Node, offset: number): boolean {
+    const el = state.el
+    if (node === el) return offset === 0
+    if (el.contains(node)) return offsetAt(el, state.roles, node, offset) === 0
+    if (node.nodeType === 3) {
+      const parent = node.parentNode
+      if (!parent || !parent.contains(el)) return false
+      if ((node as Text).data.slice(offset).trim() !== '') return false
+      const child = EpubEditController.childContaining(parent, el)
+      if (!child) return false
+      const childIndex = Array.prototype.indexOf.call(parent.childNodes, child)
+      const nodeIndex = Array.prototype.indexOf.call(parent.childNodes, node)
+      if (nodeIndex > childIndex) return false
+      for (let i = nodeIndex + 1; i < childIndex; i++) {
+        if (!EpubEditController.ignorable(parent.childNodes[i]!)) return false
+      }
+      return true
+    }
+    if (!node.contains(el)) return false
+    const child = EpubEditController.childContaining(node, el)
+    if (!child) return false
+    const index = Array.prototype.indexOf.call(node.childNodes, child)
+    if (offset > index) return false
+    for (let i = offset; i < index; i++) {
+      if (!EpubEditController.ignorable(node.childNodes[i]!)) return false
+    }
+    return true
+  }
+
+  /** Whether the point lies after the block's content, with only white space between the block and it. */
+  private atBlockEnd(state: BlockState, node: Node, offset: number): boolean {
+    const el = state.el
+    if (node === el) return offset >= el.childNodes.length
+    if (el.contains(node)) {
+      return offsetAt(el, state.roles, node, offset) === domPlainText(el, state.roles).length
+    }
+    if (node.nodeType === 3) {
+      const parent = node.parentNode
+      if (!parent || !parent.contains(el)) return false
+      if ((node as Text).data.slice(0, offset).trim() !== '') return false
+      const child = EpubEditController.childContaining(parent, el)
+      if (!child) return false
+      const childIndex = Array.prototype.indexOf.call(parent.childNodes, child)
+      const nodeIndex = Array.prototype.indexOf.call(parent.childNodes, node)
+      if (nodeIndex < childIndex) return false
+      for (let i = childIndex + 1; i < nodeIndex; i++) {
+        if (!EpubEditController.ignorable(parent.childNodes[i]!)) return false
+      }
+      return true
+    }
+    if (!node.contains(el)) return false
+    const child = EpubEditController.childContaining(node, el)
+    if (!child) return false
+    const index = Array.prototype.indexOf.call(node.childNodes, child)
+    if (offset <= index) return false
+    for (let i = index + 1; i < offset; i++) {
+      if (!EpubEditController.ignorable(node.childNodes[i]!)) return false
+    }
+    return true
+  }
+
+  /** The editable block an event comes from: its target, or the caret when the body is the target. */
+  private editingBlock(e: Event): BlockState | null {
+    const direct = this.blockOf(e.target)
+    if (direct) return direct
+    const live = this.live
+    const target = e.target as Node | null
+    if (!live || !target) return null
+    const el = (target.nodeType === 1 ? target : target.parentNode) as Element | null
+    if (el !== live.doc.body) return null
+    return this.blockAtSelection()
+  }
+
+  /** The editable block the selection starts (or else ends) in. */
+  private blockAtSelection(): BlockState | null {
+    const live = this.live
+    const selection = live?.doc.getSelection()
+    if (!live || !selection || selection.rangeCount === 0) return null
+    const range = selection.getRangeAt(0)
+    return this.blockOf(range.startContainer) ?? this.blockOf(range.endContainer)
+  }
+
+  /**
+   * The selection, when it lies inside one editable block. A browser's
+   * triple-click finishes the range at the start of the next block (or at the
+   * end of the previous one); that still selects one block's text, so the
+   * selection is narrowed to that block before an edit is made. A range that
+   * really reaches into several blocks is left alone and edits over it are
+   * refused.
+   */
   private selectionIn(): {
     state: BlockState
     start: number
@@ -467,18 +609,63 @@ export class EpubEditController {
     const selection = live?.doc.getSelection()
     if (!live || !selection || selection.rangeCount === 0) return null
     const range = selection.getRangeAt(0)
-    const state = this.blockOf(range.startContainer)
-    if (!state || this.blockOf(range.endContainer) !== state) return null
-    const start = offsetAt(state.el, state.roles, range.startContainer, range.startOffset)
-    const end = offsetAt(state.el, state.roles, range.endContainer, range.endOffset)
-    return { state, start, end, collapsed: range.collapsed, range }
+    const startState = this.blockOf(range.startContainer)
+    const endState = this.blockOf(range.endContainer)
+    if (startState && endState === startState) {
+      const start = offsetAt(
+        startState.el,
+        startState.roles,
+        range.startContainer,
+        range.startOffset,
+      )
+      const end = offsetAt(startState.el, startState.roles, range.endContainer, range.endOffset)
+      return { state: startState, start, end, collapsed: range.collapsed, range }
+    }
+    let state: BlockState | null = null
+    let start = 0
+    let end = 0
+    const order = this.blocksInOrder()
+    if (startState) {
+      if (this.atBlockEnd(startState, range.endContainer, range.endOffset)) {
+        state = startState
+        start = offsetAt(startState.el, startState.roles, range.startContainer, range.startOffset)
+        end = domPlainText(startState.el, startState.roles).length
+      } else {
+        const next = order[order.indexOf(startState) + 1]
+        if (next && this.atBlockStart(next, range.endContainer, range.endOffset)) {
+          state = startState
+          start = offsetAt(startState.el, startState.roles, range.startContainer, range.startOffset)
+          end = domPlainText(startState.el, startState.roles).length
+        }
+      }
+    }
+    if (!state && endState) {
+      const previous = order[order.indexOf(endState) - 1]
+      const before =
+        this.atBlockStart(endState, range.startContainer, range.startOffset) ||
+        (!!previous && this.atBlockEnd(previous, range.startContainer, range.startOffset))
+      if (before) {
+        state = endState
+        start = 0
+        end = offsetAt(endState.el, endState.roles, range.endContainer, range.endOffset)
+      }
+    }
+    if (!state || end < start) return null
+    const normalized = live.doc.createRange()
+    const from = pointAt(state.el, state.roles, start, end !== start)
+    const to = pointAt(state.el, state.roles, end)
+    normalized.setStart(from.node, from.offset)
+    normalized.setEnd(to.node, to.offset)
+    selection.removeAllRanges()
+    selection.addRange(normalized)
+    return { state, start, end, collapsed: start === end, range: normalized }
   }
 
   private placeCaret(id: string, start: number, end = start, after = false): void {
     const live = this.live
     const state = live?.states.get(id)
     if (!live || !state) return
-    state.el.focus?.({ preventScroll: true })
+    this.focusFor(live, state.el)
     const selection = live.doc.getSelection()
     if (!selection) return
     const from = pointAt(state.el, state.roles, start, after || end !== start)
@@ -491,8 +678,15 @@ export class EpubEditController {
     state.el.scrollIntoView?.({ block: 'nearest' })
   }
 
+  /** Focuses the editing host (the chapter body) when editing, else the block itself. */
+  private focusFor(live: LiveChapter, block: HTMLElement): void {
+    const host = live.doc.body
+    if (host?.getAttribute('contenteditable') === 'true') host.focus?.({ preventScroll: true })
+    else block.focus?.({ preventScroll: true })
+  }
+
   private onInput(e: Event): void {
-    const state = this.blockOf(e.target)
+    const state = this.editingBlock(e)
     if (!state || !this.editableNow()) return
     this.markPending(state.info.id)
   }
@@ -520,7 +714,7 @@ export class EpubEditController {
 
   private onKeyDown(e: KeyboardEvent): void {
     if (e.isComposing || e.keyCode === 229) return
-    const state = this.blockOf(e.target)
+    const state = this.editingBlock(e)
     if (!state || !this.editableNow()) return
     if (e.ctrlKey || e.metaKey || e.altKey) return
     switch (e.key) {
@@ -530,7 +724,12 @@ export class EpubEditController {
         return
       case 'Backspace': {
         const sel = this.selectionIn()
-        if (sel?.collapsed && sel.start === 0) {
+        if (!sel) {
+          // a selection reaching past one block is not deleted by the browser
+          e.preventDefault()
+          return
+        }
+        if (sel.collapsed && sel.start === 0) {
           e.preventDefault()
           void this.merge('previous')
         }
@@ -538,7 +737,11 @@ export class EpubEditController {
       }
       case 'Delete': {
         const sel = this.selectionIn()
-        if (sel?.collapsed && sel.start === domPlainText(sel.state.el, sel.state.roles).length) {
+        if (!sel) {
+          e.preventDefault()
+          return
+        }
+        if (sel.collapsed && sel.start === domPlainText(sel.state.el, sel.state.roles).length) {
           e.preventDefault()
           void this.merge('next')
         }
@@ -586,8 +789,13 @@ export class EpubEditController {
   }
 
   private onBeforeInput(e: InputEvent): void {
-    const state = this.blockOf(e.target)
-    if (!state) return
+    const live = this.live
+    if (!live) return
+    const state = this.editingBlock(e)
+    if (!state) {
+      if (e.target === live.doc.body) e.preventDefault()
+      return
+    }
     if (!this.editableNow()) {
       e.preventDefault()
       return
@@ -626,11 +834,13 @@ export class EpubEditController {
   }
 
   private onPaste(e: ClipboardEvent): void {
-    const state = this.blockOf(e.target)
-    if (!state) return
+    const live = this.live
+    if (!live) return
+    const state = this.editingBlock(e)
+    if (!state && e.target !== live.doc.body) return
     // never the clipboard's markup: only its plain text
     e.preventDefault()
-    if (!this.editableNow()) return
+    if (!state || !this.editableNow()) return
     const text = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?|\n/g, ' ')
     if (text) this.insertText(text)
   }
@@ -931,7 +1141,7 @@ export class EpubEditController {
       this.placeCaret(fromId, from, to)
       return
     }
-    a.el.focus?.({ preventScroll: true })
+    this.focusFor(live, a.el)
     const start = pointAt(a.el, a.roles, from, true)
     const end = pointAt(b.el, b.roles, to)
     const range = live.doc.createRange()

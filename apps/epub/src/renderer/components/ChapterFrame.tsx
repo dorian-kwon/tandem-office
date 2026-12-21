@@ -4,10 +4,10 @@
  * `sandbox="allow-same-origin"` without `allow-scripts`: the book's code never
  * runs (its copy has no script left either, and its policy forbids one), and
  * the editor page, sharing the origin, reaches into the frame's document to
- * scroll, find blocks, mark search hits and, for editing, make blocks
- * editable. Every listener below is the page's own. A link (`<a>`, or an
- * image map's `<area>`) never navigates the frame: a press on it is stopped
- * here and handed to `onLink`.
+ * scroll, find blocks, mark search hits and, for editing, make the chapter
+ * body an editing host. Every listener below is the page's own. A link
+ * (`<a>`, or an image map's `<area>`) never navigates the frame: a press on
+ * it is stopped here and handed to `onLink`.
  */
 import { useEffect, useRef } from 'react'
 import { VIEW_STYLE_ID } from '../reader/chapter-html'

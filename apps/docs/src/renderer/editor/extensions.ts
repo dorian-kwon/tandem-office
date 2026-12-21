@@ -6344,11 +6344,43 @@ function mountTextboxEditors(
   return { cleanup, sync, setEditable, commit }
 }
 
+/**
+ * The selected picture's resize handle under the pointer, found by geometry.
+ * A behind-text picture paints under the body text (negative z-index on its
+ * wrap, which the handles inside it cannot escape), so the text above takes
+ * the hit while the handles still show; Word still lets them be grabbed.
+ */
+function imageResizeHandleAt(view: EditorView, x: number, y: number): HTMLElement | null {
+  const handles = view.dom.querySelectorAll<HTMLElement>(
+    '.ProseMirror-selectednode .img-resize-handle',
+  )
+  for (const handle of handles) {
+    const r = handle.getBoundingClientRect()
+    if (r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return handle
+  }
+  return null
+}
+
 /** drag the corner handle of a selected image to resize it */
 function imageResizePlugin(): Plugin {
   return new Plugin({
     props: {
       handleDOMEvents: {
+        // a covered handle shows its resize cursor through the text above it
+        mousemove: (view, event) => {
+          const target = event.target as HTMLElement
+          const covered = target.closest?.('.img-resize-handle')
+            ? null
+            : imageResizeHandleAt(view, event.clientX, event.clientY)
+          const direction = covered?.dataset.resizeHandle
+          if (direction) view.dom.setAttribute('data-covered-handle', direction)
+          else view.dom.removeAttribute('data-covered-handle')
+          return false
+        },
+        mouseleave: (view) => {
+          view.dom.removeAttribute('data-covered-handle')
+          return false
+        },
         mousedown: (view, event) => {
           const target = event.target as HTMLElement
           if (target.classList?.contains('box-resize-handle')) {
@@ -6444,7 +6476,9 @@ function imageResizePlugin(): Plugin {
             window.addEventListener('mouseup', onUp)
             return true
           }
-          const handle = target.closest('.img-resize-handle') as HTMLElement | null
+          const handle =
+            (target.closest('.img-resize-handle') as HTMLElement | null) ??
+            imageResizeHandleAt(view, event.clientX, event.clientY)
           const direction = handle?.dataset.resizeHandle as ImageResizeHandle | undefined
           if (!handle || !direction || !IMAGE_RESIZE_HANDLES.includes(direction)) return false
           const wrapper = handle.closest('.doc-protected') as HTMLElement | null

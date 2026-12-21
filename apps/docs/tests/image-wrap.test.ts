@@ -21,6 +21,21 @@ async function openImageDoc(bodyXml = IMAGE_PARAGRAPH_XML, extraRels?: string) {
   return { editor, parsed, source }
 }
 
+/** jsdom has no hit testing; the editor's other pointer plugins probe it on every move and press */
+function withoutHitTesting(run: () => void) {
+  const doc = document as unknown as Record<string, unknown>
+  doc.elementFromPoint = () => null
+  doc.elementsFromPoint = () => []
+  doc.caretRangeFromPoint = () => null
+  try {
+    run()
+  } finally {
+    delete doc.elementFromPoint
+    delete doc.elementsFromPoint
+    delete doc.caretRangeFromPoint
+  }
+}
+
 describe('image wrap in the editor', () => {
   it('renders eight resize handles plus a floating-image position marker', async () => {
     const { editor } = await openImageDoc()
@@ -152,6 +167,54 @@ describe('image wrap in the editor', () => {
     expect(attrs.imageHeightPx).toBe(56)
     expect(attrs.imageOffsetXEmu).toBe(88 * emu)
     expect(attrs.imageOffsetYEmu).toBe(44 * emu)
+    editor.destroy()
+  })
+
+  it('grabs a behind-text picture handle through the text painted over it', async () => {
+    const { editor } = await openImageDoc()
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 0)))
+    editor.commands.updateAttributes('docProtected', {
+      imageWidthPx: 100,
+      imageHeightPx: 50,
+      imageWrap: 'behind',
+    })
+    // the text above the picture takes the hit; only the handle's box says it is there
+    const handle = editor.view.dom.querySelector<HTMLElement>('.img-resize-handle-se')!
+    handle.getBoundingClientRect = () =>
+      ({ left: 95, top: 95, right: 105, bottom: 105, width: 10, height: 10 }) as DOMRect
+    const at = (type: string, x: number, y: number) =>
+      new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y })
+
+    withoutHitTesting(() => {
+      editor.view.dom.dispatchEvent(at('mousemove', 100, 100))
+      expect(editor.view.dom.getAttribute('data-covered-handle')).toBe('se')
+      editor.view.dom.dispatchEvent(at('mousemove', 300, 300))
+      expect(editor.view.dom.hasAttribute('data-covered-handle')).toBe(false)
+
+      editor.view.dom.dispatchEvent(at('mousedown', 100, 100))
+      window.dispatchEvent(at('mouseup', 110, 105))
+    })
+    const attrs = editor.state.doc.nodeAt(0)!.attrs
+    expect(attrs.imageWidthPx).toBe(110)
+    expect(attrs.imageHeightPx).toBe(55)
+    editor.destroy()
+  })
+
+  it('leaves a press on the text alone when no selected picture has a handle there', async () => {
+    const { editor } = await openImageDoc()
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 0)))
+    editor.commands.updateAttributes('docProtected', { imageWidthPx: 100, imageHeightPx: 50 })
+    for (const handle of editor.view.dom.querySelectorAll<HTMLElement>('.img-resize-handle')) {
+      handle.getBoundingClientRect = () =>
+        ({ left: 95, top: 95, right: 105, bottom: 105, width: 10, height: 10 }) as DOMRect
+    }
+    withoutHitTesting(() => {
+      editor.view.dom.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 300, clientY: 300 }),
+      )
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 320, clientY: 320 }))
+    })
+    expect(editor.state.doc.nodeAt(0)!.attrs.imageWidthPx).toBe(100)
     editor.destroy()
   })
 

@@ -275,7 +275,9 @@ describe('saving what was typed', () => {
   it('sends the typed text before the file is written, and marks the book unsaved until then', async () => {
     const h = fakeApi([{ body: BODY }])
     const doc = await mount(h)
-    expect(doc.querySelectorAll('[contenteditable="true"]').length).toBe(2)
+    expect(doc.body.getAttribute('contenteditable')).toBe('true')
+    expect(doc.querySelectorAll('[contenteditable="true"]').length).toBe(1)
+    expect(doc.querySelectorAll('[data-epub-block][contenteditable]').length).toBe(0)
     await typeInto(doc, 'b2', 'Second', 'Another')
     expect(container.querySelector('.epub-status-dirty')?.textContent).toBe('Unsaved changes')
     expect(await pageKey('s', { ctrlKey: true })).toBe(true)

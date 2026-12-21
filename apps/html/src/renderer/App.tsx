@@ -728,6 +728,8 @@ export default function App() {
     (range: SourceRange) => {
       flushPending()
       const base = textRef.current
+      // the page changed while the menu was open: the range no longer covers what was selected
+      if (base.slice(range.from, range.to) !== range.text) return
       const clear = redactClearPlan(base, getMap(), range.from, range.to)
       if (clear) {
         applyRedaction(clear)

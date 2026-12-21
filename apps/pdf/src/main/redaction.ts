@@ -368,62 +368,82 @@ export function redactPdf(bytes: Uint8Array, regions: RedactionRegion[]): Promis
           m._FPDF_ClosePage(page)
         }
       }
+      const byPage = new Map<number, typeof checked>()
       for (const region of checked) {
-        const page = m._FPDF_LoadPage(doc, region.pageIndex)
-        if (!page) throw new Error(`PDFium could not load redaction page ${region.pageIndex + 1}`)
+        const own = byPage.get(region.pageIndex)
+        if (own) own.push(region)
+        else byPage.set(region.pageIndex, [region])
+      }
+      for (const [pageIndex, own] of byPage) {
+        const page = m._FPDF_LoadPage(doc, pageIndex)
+        if (!page) throw new Error(`PDFium could not load redaction page ${pageIndex + 1}`)
         try {
-          removeHitAnnotations(m, page, region.nativeRect, region.pageIndex)
-          const annot = m._FPDFPage_CreateAnnot(page, FPDF_ANNOT_REDACT)
-          if (!annot)
-            throw new Error(`PDFium could not create redaction on page ${region.pageIndex + 1}`)
-          try {
-            const ptr = m._malloc(16)
+          for (const region of own) {
+            removeHitAnnotations(m, page, region.nativeRect, region.pageIndex)
+            const annot = m._FPDFPage_CreateAnnot(page, FPDF_ANNOT_REDACT)
+            if (!annot)
+              throw new Error(`PDFium could not create redaction on page ${region.pageIndex + 1}`)
             try {
-              // FS_RECTF is {left, top, right, bottom}; the native implementation
-              // normalizes it and uses it when QuadPoints are absent.
-              m.HEAPF32.set(region.nativeRect, ptr >> 2)
-              if (!m._FPDFAnnot_SetRect(annot, ptr)) {
-                throw new Error(
-                  `PDFium rejected redaction rectangle on page ${region.pageIndex + 1}`,
-                )
+              const ptr = m._malloc(16)
+              try {
+                // FS_RECTF is {left, top, right, bottom}; the native implementation
+                // normalizes it and uses it when QuadPoints are absent.
+                m.HEAPF32.set(region.nativeRect, ptr >> 2)
+                if (!m._FPDFAnnot_SetRect(annot, ptr)) {
+                  throw new Error(
+                    `PDFium rejected redaction rectangle on page ${region.pageIndex + 1}`,
+                  )
+                }
+                // /OC is flattened as page content during ApplyRedaction. /IC only
+                // controls the review annotation and would leave a white hole here.
+                if (!m._EPDFAnnot_SetColor(annot, PDF_ANNOTATION_OVERLAY_COLOR, 0, 0, 0)) {
+                  throw new Error(
+                    `PDFium could not style redaction on page ${region.pageIndex + 1}`,
+                  )
+                }
+              } finally {
+                m._free(ptr)
               }
-              // /OC is flattened as page content during ApplyRedaction. /IC only
-              // controls the review annotation and would leave a white hole here.
-              if (!m._EPDFAnnot_SetColor(annot, PDF_ANNOTATION_OVERLAY_COLOR, 0, 0, 0)) {
-                throw new Error(`PDFium could not style redaction on page ${region.pageIndex + 1}`)
+              if (!m._EPDFAnnot_ApplyRedaction(page, annot)) {
+                throw new Error(`PDFium could not apply redaction on page ${region.pageIndex + 1}`)
               }
+              // 2.15.1 removes image/text content correctly but its annotation overlay
+              // is not painted when a Rect (rather than QuadPoints) defines the area.
+              // Add the blackout to the *already redacted native page* before its sole
+              // GenerateContent/save pass; this never serializes the pre-redaction doc.
+              const [left, top, right, bottom] = region.nativeRect
+              const blackout = m._FPDFPageObj_CreateNewRect(
+                left,
+                bottom,
+                right - left,
+                top - bottom,
+              )
+              if (
+                !blackout ||
+                !m._FPDFPageObj_SetFillColor(blackout, 0, 0, 0, 255) ||
+                !m._FPDFPath_SetDrawMode(blackout, 1, 0)
+              ) {
+                if (blackout) m._FPDFPageObj_Destroy(blackout)
+                throw new Error(`PDFium could not create blackout on page ${region.pageIndex + 1}`)
+              }
+              m._FPDFPage_InsertObject(page, blackout)
             } finally {
-              m._free(ptr)
+              m._FPDFPage_CloseAnnot(annot)
             }
-            if (!m._EPDFAnnot_ApplyRedaction(page, annot)) {
-              throw new Error(`PDFium could not apply redaction on page ${region.pageIndex + 1}`)
-            }
-            // 2.15.1 removes image/text content correctly but its annotation overlay
-            // is not painted when a Rect (rather than QuadPoints) defines the area.
-            // Add the blackout to the *already redacted native page* before its sole
-            // GenerateContent/save pass; this never serializes the pre-redaction doc.
-            const [left, top, right, bottom] = region.nativeRect
-            const blackout = m._FPDFPageObj_CreateNewRect(left, bottom, right - left, top - bottom)
-            if (
-              !blackout ||
-              !m._FPDFPageObj_SetFillColor(blackout, 0, 0, 0, 255) ||
-              !m._FPDFPath_SetDrawMode(blackout, 1, 0)
-            ) {
-              if (blackout) m._FPDFPageObj_Destroy(blackout)
-              throw new Error(`PDFium could not create blackout on page ${region.pageIndex + 1}`)
-            }
-            m._FPDFPage_InsertObject(page, blackout)
-          } finally {
-            m._FPDFPage_CloseAnnot(annot)
           }
+          // Once per page, after its last region: every call writes a new content
+          // stream and abandons the one before it, text of the later regions included.
           if (!m._FPDFPage_GenerateContent(page)) {
-            throw new Error(`PDFium could not serialize redaction on page ${region.pageIndex + 1}`)
+            throw new Error(`PDFium could not serialize redaction on page ${pageIndex + 1}`)
           }
         } finally {
           m._FPDF_ClosePage(page)
         }
       }
       return saveDoc(m, doc)
+    }).then((redacted) => {
+      // Reopen the saved copy so abandoned page streams are omitted.
+      return withDocument(m, redacted, async (doc) => saveDoc(m, doc))
     })
   })
 }

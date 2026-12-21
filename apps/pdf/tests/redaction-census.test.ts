@@ -80,8 +80,9 @@ describe('redaction image census', () => {
     pdfiumCounts.loadPage = 0
     const out = await redactPdf(bytes, regions)
     expect(out.length).toBeGreaterThan(0)
-    // one census walk over all pages, then one preflight + one apply load per region
-    expect(pdfiumCounts.loadPage).toBe(PAGES + 2 * REGIONS)
+    // one census walk over all pages, one preflight load per region, then one pass over
+    // the only page that has regions
+    expect(pdfiumCounts.loadPage).toBe(PAGES + REGIONS + 1)
   })
 
   it('still refuses a region over a shared image', async () => {

@@ -41,9 +41,9 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.4",
-    "electron": "^43.9.2",
+    "electron": "^43.10.1",
     "electron-builder": "^26.18.0",
-    "electron-updater": "^6.8.9",
+    "electron-updater": "^6.8.11",
     "electron-vite": "^5.0.0",
     "officecrypto-tool": "^0.0.19",
     "parse5": "^8.0.1",
@@ -51,7 +51,7 @@
     "react-dom": "^19.2.4",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vite": "^7.3.1",
+    "vite": "^7.3.8",
     "vitest": "^4.1.11"
   },
   "author": "dorian-kwon <dorian-kwon@users.noreply.github.com>"
