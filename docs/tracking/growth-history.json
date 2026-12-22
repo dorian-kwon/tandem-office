@@ -56214,15 +56214,15 @@
   },
   {
     "date": "2026-12-22",
-    "totalDownloads": 145454,
+    "totalDownloads": 145984,
     "installs": {
-      "windows": 101456,
-      "macos": 38386,
-      "linux": 5612
+      "windows": 101807,
+      "macos": 38546,
+      "linux": 5631
     },
-    "updateChecks": 363644,
+    "updateChecks": 366134,
     "releaseCount": 28,
-    "stars": 1181,
+    "stars": 1185,
     "forks": 202,
     "releases": [
       {
@@ -56233,12 +56233,12 @@
       {
         "tag": "v0.14.3",
         "publishedAt": "2026-12-17T04:00:51Z",
-        "downloads": 7992
+        "downloads": 8509
       },
       {
         "tag": "v0.14.2",
         "publishedAt": "2026-12-14T12:29:12Z",
-        "downloads": 7457
+        "downloads": 7460
       },
       {
         "tag": "v0.14.1",
@@ -56278,7 +56278,7 @@
       {
         "tag": "v0.13.4",
         "publishedAt": "2026-11-27T23:04:57Z",
-        "downloads": 10672
+        "downloads": 10677
       },
       {
         "tag": "v0.13.3",
@@ -56298,7 +56298,7 @@
       {
         "tag": "v0.13.0",
         "publishedAt": "2026-11-17T09:56:45Z",
-        "downloads": 8341
+        "downloads": 8342
       },
       {
         "tag": "v0.12.12",
@@ -56348,7 +56348,7 @@
       {
         "tag": "v0.12.3",
         "publishedAt": "2026-10-22T08:01:56Z",
-        "downloads": 6186
+        "downloads": 6190
       },
       {
         "tag": "v0.12.2",
@@ -56370,57 +56370,57 @@
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-arm64-mac.zip",
-        "downloads": 1610
+        "downloads": 1676
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-arm64.dmg",
-        "downloads": 873
+        "downloads": 952
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-mac.zip",
-        "downloads": 143
+        "downloads": 147
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-x64.dmg",
-        "downloads": 116
+        "downloads": 126
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3.AppImage",
-        "downloads": 177
+        "downloads": 187
       },
       {
         "release": "v0.14.3",
         "asset": "ieumoffice-0.14.3.x86_64.rpm",
-        "downloads": 38
+        "downloads": 40
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-Setup-0.14.3.exe",
-        "downloads": 4957
+        "downloads": 5297
       },
       {
         "release": "v0.14.3",
         "asset": "ieumoffice_0.14.3_amd64.deb",
-        "downloads": 78
+        "downloads": 84
       },
       {
         "release": "v0.14.3",
         "asset": "latest-linux.yml",
-        "downloads": 370
+        "downloads": 405
       },
       {
         "release": "v0.14.3",
         "asset": "latest-mac.yml",
-        "downloads": 18586
+        "downloads": 19859
       },
       {
         "release": "v0.14.3",
         "asset": "latest.yml",
-        "downloads": 13558
+        "downloads": 14740
       },
       {
         "release": "v0.14.2",
@@ -56445,7 +56445,7 @@
       {
         "release": "v0.14.2",
         "asset": "IeumOffice-0.14.2.AppImage",
-        "downloads": 143
+        "downloads": 144
       },
       {
         "release": "v0.14.2",
@@ -56455,7 +56455,7 @@
       {
         "release": "v0.14.2",
         "asset": "IeumOffice-Setup-0.14.2.exe",
-        "downloads": 5207
+        "downloads": 5209
       },
       {
         "release": "v0.14.2",
@@ -56895,7 +56895,7 @@
       {
         "release": "v0.13.4",
         "asset": "IeumOffice-Setup-0.13.4.exe",
-        "downloads": 7586
+        "downloads": 7591
       },
       {
         "release": "v0.13.4",
@@ -57100,7 +57100,7 @@
       {
         "release": "v0.13.0",
         "asset": "IeumOffice-0.13.0-x64.dmg",
-        "downloads": 116
+        "downloads": 117
       },
       {
         "release": "v0.13.0",
@@ -57655,7 +57655,7 @@
       {
         "release": "v0.12.3",
         "asset": "IeumOffice-Setup-0.12.3.exe",
-        "downloads": 4533
+        "downloads": 4537
       },
       {
         "release": "v0.12.3",
