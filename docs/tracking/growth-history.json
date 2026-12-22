@@ -56214,15 +56214,15 @@
   },
   {
     "date": "2026-12-22",
-    "totalDownloads": 145984,
+    "totalDownloads": 146179,
     "installs": {
-      "windows": 101807,
-      "macos": 38546,
-      "linux": 5631
+      "windows": 101910,
+      "macos": 38630,
+      "linux": 5639
     },
-    "updateChecks": 366134,
+    "updateChecks": 368204,
     "releaseCount": 28,
-    "stars": 1185,
+    "stars": 1186,
     "forks": 202,
     "releases": [
       {
@@ -56233,7 +56233,7 @@
       {
         "tag": "v0.14.3",
         "publishedAt": "2026-12-17T04:00:51Z",
-        "downloads": 8509
+        "downloads": 8704
       },
       {
         "tag": "v0.14.2",
@@ -56370,57 +56370,57 @@
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-arm64-mac.zip",
-        "downloads": 1676
+        "downloads": 1714
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-arm64.dmg",
-        "downloads": 952
+        "downloads": 987
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-mac.zip",
-        "downloads": 147
+        "downloads": 149
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3-x64.dmg",
-        "downloads": 126
+        "downloads": 135
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-0.14.3.AppImage",
-        "downloads": 187
+        "downloads": 188
       },
       {
         "release": "v0.14.3",
         "asset": "ieumoffice-0.14.3.x86_64.rpm",
-        "downloads": 40
+        "downloads": 42
       },
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-Setup-0.14.3.exe",
-        "downloads": 5297
+        "downloads": 5400
       },
       {
         "release": "v0.14.3",
         "asset": "ieumoffice_0.14.3_amd64.deb",
-        "downloads": 84
+        "downloads": 89
       },
       {
         "release": "v0.14.3",
         "asset": "latest-linux.yml",
-        "downloads": 405
+        "downloads": 421
       },
       {
         "release": "v0.14.3",
         "asset": "latest-mac.yml",
-        "downloads": 19859
+        "downloads": 21097
       },
       {
         "release": "v0.14.3",
         "asset": "latest.yml",
-        "downloads": 14740
+        "downloads": 15556
       },
       {
         "release": "v0.14.2",
