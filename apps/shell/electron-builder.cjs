@@ -9,7 +9,7 @@
 
 const { execFileSync } = require('node:child_process')
 const { existsSync, readFileSync, readdirSync, rmSync, statSync } = require('node:fs')
-const { join } = require('node:path')
+const { basename, dirname, join, resolve } = require('node:path')
 
 // Product identity of the installed app. PRODUCT_MACHINE_NAME must equal
 // PRODUCT_MACHINE_NAME in packages/i18n/src/product.ts and "productName" in
@@ -521,6 +521,16 @@ const publishedAt = process.env.TANDEM_RELEASE_DATE
 const updateVersion = publishedAt
   ? require(join(__dirname, '../../tools/release-clock.cjs')).updateVersionForDate(publishedAt)
   : undefined
+// Finder registers every unpacked .app. Reuse the default bundle path for
+// the old release/local-* preview directories so successive builds replace it.
+const requestedOutput = process.env.BUILD_DIR || 'release'
+const outputPath = resolve(__dirname, requestedOutput)
+const localMacPreview =
+  process.platform === 'darwin' &&
+  !process.env.CI &&
+  dirname(outputPath) === join(__dirname, 'release') &&
+  basename(outputPath).startsWith('local-')
+
 const config = {
   releaseInfo: { releaseName: productVersion, ...(publishedAt && { releaseDate: publishedAt }) },
   appId: APP_ID,
@@ -530,7 +540,7 @@ const config = {
   // the old runtime).
   electronVersion: require('electron/package.json').version,
   directories: {
-    output: process.env.BUILD_DIR || 'release',
+    output: localMacPreview ? 'release' : requestedOutput,
   },
   files: ['out/**'],
   extraResources: [
