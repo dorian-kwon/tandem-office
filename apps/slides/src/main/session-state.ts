@@ -118,6 +118,7 @@ export interface Session {
   /** Monotonic count of metaDirty transitions, so a save can tell a notes/comments
       edit committed while its write was streaming from one the write carried. */
   metaRev?: number
+  saveSeq?: number
   /** Transform preview gesture in progress (the first preview already pushed an undo snapshot; later previews/final commit do not) */
   transformPreview?: boolean
   /** Redo stack as it was before the preview gesture's pushHistory cleared it; a cancel puts it back */
@@ -136,6 +137,20 @@ export interface Session {
   opLog?: OpLogEntry[]
 }
 export const sessions = new Map<number, Session>()
+
+export function sessionDirty(session: Session): boolean {
+  return (
+    !!session.metaDirty ||
+    session.opened.deck.slides.some(
+      (s) => s.structureDirty || s.elements.some((el) => el.dirty || el.dirtyTransform),
+    )
+  )
+}
+
+export function markSaved(session: Session, metaRev: number): void {
+  if ((session.metaRev ?? 0) === metaRev) session.metaDirty = false
+  session.saveSeq = (session.saveSeq ?? 0) + 1
+}
 
 /** Flag an archive-only edit (notes/comments) and advance the save-snapshot counter. */
 export function markMetaDirty(session: Session): void {
@@ -191,6 +206,8 @@ export interface HistorySnapshot {
   size: { cx: number; cy: number }
   /** archive-only edits (notes, theme) flag the session, so undo must restore that too */
   metaDirty: boolean
+  /** File revision represented by a clean snapshot. */
+  savedAs: number | null
 }
 const MAX_HISTORY = 50
 
@@ -204,6 +221,7 @@ export function takeSnapshot(session: Session): HistorySnapshot {
     entries: new Map(session.opened.archive.entries),
     size: { ...session.opened.deck.size },
     metaDirty: !!session.metaDirty,
+    savedAs: sessionDirty(session) ? null : (session.saveSeq ?? 0),
   }
 }
 
@@ -214,6 +232,7 @@ function cloneSnapshot(snap: HistorySnapshot): HistorySnapshot {
     entries: new Map(snap.entries),
     size: { ...snap.size },
     metaDirty: snap.metaDirty,
+    savedAs: snap.savedAs,
   }
 }
 
@@ -476,6 +495,7 @@ export function carryHistoryForReplacement(
   replacement.redoStack = previous.redoStack
   replacement.historyBatch = previous.historyBatch
   replacement.aiSnapshots = previous.aiSnapshots
+  replacement.saveSeq = (previous.saveSeq ?? 0) + 1
   scheduleHistoryNotify(replacement)
 }
 
@@ -559,7 +579,8 @@ export function restoreSnapshot(session: Session, snap: HistorySnapshot): void {
   const fresh = cloneSnapshot(snap)
   session.opened.deck.slides = fresh.slides
   session.opened.deck.size = fresh.size
-  session.metaDirty = fresh.metaDirty
+  session.metaDirty =
+    fresh.metaDirty || (fresh.savedAs !== null && fresh.savedAs !== (session.saveSeq ?? 0))
   const entries = session.opened.archive.entries
   entries.clear()
   for (const [k, v] of fresh.entries) entries.set(k, v)

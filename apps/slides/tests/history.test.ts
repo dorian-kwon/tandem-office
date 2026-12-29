@@ -12,6 +12,9 @@ import {
   carryHistoryForReplacement,
   endHistoryBatch,
   pushHistory,
+  markSaved,
+  moveHistoryStep,
+  sessionDirty,
   withoutAiUndo,
   runAiHistoryRequest,
   withRecordedAiUndo,
@@ -37,7 +40,7 @@ function sessionWith(value: string): Session {
     redoStack: [],
     opened: {
       deck: {
-        slides: [{ value }],
+        slides: [{ value, elements: [] }],
         size: { cx: 1, cy: 1 },
       },
       archive: { entries: new Map([['deck', new Uint8Array([value.length])]]) },
@@ -444,4 +447,17 @@ describe('AI undo history switched off', () => {
     ).rejects.toThrow('failed')
     expect(replacement.undoStack).toHaveLength(1)
   })
+})
+
+it('marks the older saved deck as changed on undo and the current file as clean on redo', () => {
+  const session = sessionWith('old')
+  pushHistory(session)
+  setValue(session, 'new')
+  markSaved(session, 0)
+  moveHistoryStep(session, session.undoStack, session.redoStack)
+  expect(valueOf(session)).toBe('old')
+  expect(sessionDirty(session)).toBe(true)
+  moveHistoryStep(session, session.redoStack, session.undoStack)
+  expect(valueOf(session)).toBe('new')
+  expect(sessionDirty(session)).toBe(false)
 })
